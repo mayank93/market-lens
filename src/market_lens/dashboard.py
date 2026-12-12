@@ -17,11 +17,13 @@ from market_lens.research import analyze, insights
 from market_lens.research_views import show_portfolio, show_rotation, show_simulation
 from market_lens.storage import Cache
 
+st.set_option("client.toolbarMode", "viewer")
 st.set_page_config(page_title="Market Lens", page_icon="📈", layout="wide")
 st.markdown(
     """
 <style>
 .stApp {background: #f7f8f4;}
+[data-testid="stAppDeployButton"] {display: none;}
 h1 {letter-spacing: -.04em;}
 [data-testid="stMetric"] {background: white; padding: 18px; border-radius: 8px;}
 </style>
