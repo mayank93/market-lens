@@ -14,6 +14,7 @@ from market_lens.charts import price_chart, return_chart
 from market_lens.providers import import_history
 from market_lens.registry import CORE, load_registry
 from market_lens.research import analyze, insights
+from market_lens.research_views import show_rotation
 from market_lens.storage import Cache
 
 st.set_page_config(page_title="Market Lens", page_icon="📈", layout="wide")
@@ -109,7 +110,9 @@ with st.sidebar:
             st.error(str(error))
     st.caption("Charts show the most recently run analysis.")
 
-research_tab, data_tab, methodology_tab = st.tabs(["Research", "Data library", "Methodology"])
+research_tab, rotation_tab, data_tab, methodology_tab = st.tabs(
+    ["Research", "Rotation", "Data library", "Methodology"]
+)
 with data_tab:
     st.subheader("Historical data library")
     st.caption("Downloads stay on this computer and support offline research.")
@@ -325,3 +328,9 @@ and overlapping rolling windows support descriptive research. Statistics use eve
 selected window with equal weight. Fees, taxes and transaction costs are excluded.
 Surviving-stock histories carry survivorship bias.
 """)
+
+with rotation_tab:
+    if "result" in st.session_state:
+        show_rotation(st.session_state.result, st.session_state.config)
+    else:
+        st.info("Run an analysis to explore cross-asset rotation.")

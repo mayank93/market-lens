@@ -195,3 +195,8 @@ Public HTTP data providers retry transient connection/read failures and HTTP 429
 and 504 responses at most twice. Backoff is bounded. Permanent HTTP errors fail immediately.
 Successful downloads record source attempts, including any fallback, in the cache provenance.
 The CLI and Data library display those attempts. Yahoo uses yfinance's transport.
+
+The Rotation tab compares completed month-end observations in a shared currency. It shows
+correlation matrices, rolling correlations, relative-price ratios and trailing-return leadership,
+with CSV downloads. Native-currency comparisons across INR and USD require a common currency
+selection. Missing monthly observations remain gaps.
