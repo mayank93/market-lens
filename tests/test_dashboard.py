@@ -93,3 +93,43 @@ def test_heatmap_excludes_assets_without_completed_windows(tmp_path, monkeypatch
     assert not app.exception
     assets = next(box for box in app.selectbox if box.label == "Heatmap asset")
     assert "gold" not in assets.options
+
+
+def test_missing_sensex_downloads_and_runs_in_one_click(tmp_path, monkeypatch):
+    monkeypatch.setenv("MARKET_LENS_DATA_DIR", str(tmp_path))
+    downloads = []
+
+    def download(cache, asset, **_kwargs):
+        downloads.append(asset.id)
+        dates = pd.date_range("2000-01-01", "2020-12-31", freq="B")
+        return cache.import_prices(asset, pd.Series(range(100, 100 + len(dates)), index=dates))
+
+    monkeypatch.setattr(Cache, "sync", download)
+    app = AppTest.from_file(
+        str(Path(__file__).parents[1] / "src" / "market_lens" / "dashboard.py")
+    ).run(timeout=30)
+    next(box for box in app.multiselect if box.label == "Assets").set_value(["sensex"])
+    next(button for button in app.button if button.label == "Run analysis").click().run(timeout=30)
+    assert not app.exception
+    assert not app.error
+    next(
+        button for button in app.button if button.label == "Download and run analysis"
+    ).click().run(timeout=30)
+    assert not app.exception
+    assert not app.error
+    assert downloads == ["sensex"]
+    assert len(app.metric) == 3
+
+
+def test_requested_stocks_have_price_and_adjusted_entries():
+    catalog = load_registry()
+    for key, symbol in {
+        "sbin": "SBIN.NS",
+        "microsoft": "MSFT",
+        "apple": "AAPL",
+        "amazon": "AMZN",
+        "googl": "GOOGL",
+    }.items():
+        assert catalog[key].sources[0].symbol == symbol
+        assert catalog[catalog[key].total_return_id].basis == "adjusted"
+    assert "Google" in catalog["googl"].name

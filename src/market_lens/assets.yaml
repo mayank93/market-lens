@@ -55,14 +55,14 @@ assets:
     basis: price
     sources: [{provider: yahoo, symbol: '^BSESN'}]
   - id: googl
-    name: Alphabet Class A
+    name: Alphabet (Google, Class A)
     currency: USD
     frequency: daily
     basis: price
     total_return_id: googl_adjusted
     sources: [{provider: yahoo, symbol: GOOGL}]
   - id: googl_adjusted
-    name: Alphabet Class A (adjusted)
+    name: Alphabet (Google, Class A, adjusted)
     currency: USD
     frequency: daily
     basis: adjusted
@@ -111,3 +111,59 @@ assets:
     frequency: monthly
     basis: cpi
     sources: [{provider: mospi, symbol: '2024'}]
+
+  - id: sbin
+    name: State Bank of India (SBI)
+    currency: INR
+    frequency: daily
+    basis: price
+    total_return_id: sbin_adjusted
+    sources: [{provider: yahoo, symbol: 'SBIN.NS'}]
+  - id: sbin_adjusted
+    name: State Bank of India (SBI) (adjusted)
+    currency: INR
+    frequency: daily
+    basis: adjusted
+    sources: [{provider: yahoo, symbol: 'SBIN.NS'}]
+
+  - id: microsoft
+    name: Microsoft
+    currency: USD
+    frequency: daily
+    basis: price
+    total_return_id: microsoft_adjusted
+    sources: [{provider: yahoo, symbol: 'MSFT'}]
+  - id: microsoft_adjusted
+    name: Microsoft (adjusted)
+    currency: USD
+    frequency: daily
+    basis: adjusted
+    sources: [{provider: yahoo, symbol: 'MSFT'}]
+
+  - id: apple
+    name: Apple
+    currency: USD
+    frequency: daily
+    basis: price
+    total_return_id: apple_adjusted
+    sources: [{provider: yahoo, symbol: 'AAPL'}]
+  - id: apple_adjusted
+    name: Apple (adjusted)
+    currency: USD
+    frequency: daily
+    basis: adjusted
+    sources: [{provider: yahoo, symbol: 'AAPL'}]
+
+  - id: amazon
+    name: Amazon
+    currency: USD
+    frequency: daily
+    basis: price
+    total_return_id: amazon_adjusted
+    sources: [{provider: yahoo, symbol: 'AMZN'}]
+  - id: amazon_adjusted
+    name: Amazon (adjusted)
+    currency: USD
+    frequency: daily
+    basis: adjusted
+    sources: [{provider: yahoo, symbol: 'AMZN'}]

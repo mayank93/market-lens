@@ -224,3 +224,12 @@ quartile statistics. The scatter chart includes release dates and observation ag
 Return charts include violin and empirical cumulative distribution views. The Rotation tab
 includes a correlation matrix, and Portfolio includes an asset-contribution waterfall.
 These views use the already computed research records.
+
+When a selected analysis needs uncached history, the sidebar offers Download and run analysis.
+It fetches selected assets plus missing USD/INR, CPI or adjusted-price companions, then calculates
+the pending analysis. Provider failures keep the action available for retry.
+
+The registry includes State Bank of India (sbin, SBIN.NS), Microsoft (microsoft, MSFT),
+Alphabet/Google Class A (googl, GOOGL), Apple (apple, AAPL) and Amazon (amazon, AMZN).
+Each stock has an adjusted-price companion for total-return mode. Downloads were verified
+through the CLI against Yahoo, alongside Sensex.

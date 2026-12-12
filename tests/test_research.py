@@ -140,3 +140,21 @@ def test_empty_analysis_exports_parseable_csv_headers(tmp_path):
     assert summary.empty
     assert {"asset", "horizon", "windows", "median"}.issubset(summary.columns)
     assert pd.read_csv(output / "windows.csv").empty
+
+
+def test_missing_history_includes_selected_assets_and_reference_dependencies(tmp_path):
+    from market_lens.research import missing_history
+
+    catalog = load_registry()
+    settings = Analysis(
+        assets=("sensex", "microsoft"),
+        real=True,
+        inflation_asset="cpi_inr_2024",
+        total_return=False,
+    )
+    missing = missing_history(settings, catalog, Cache(tmp_path))
+    assert {asset.id for asset in missing} == {"sensex", "microsoft", "usdinr", "cpi_inr_2024"}
+    adjusted = missing_history(
+        Analysis(assets=("sbin", "apple"), total_return=True), catalog, Cache(tmp_path)
+    )
+    assert {asset.id for asset in adjusted} == {"sbin_adjusted", "apple_adjusted", "usdinr"}

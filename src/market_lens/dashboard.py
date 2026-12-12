@@ -13,7 +13,7 @@ from market_lens.analytics import Analysis, Averaging, drawdown_episodes, regime
 from market_lens.charts import price_chart, return_chart
 from market_lens.providers import import_history
 from market_lens.registry import CORE, load_registry
-from market_lens.research import analyze, insights
+from market_lens.research import analyze, insights, missing_history
 from market_lens.research_views import (
     show_portfolio,
     show_rotation,
@@ -89,6 +89,7 @@ with st.sidebar:
     if st.button("Run analysis", type="primary", width="stretch"):
         st.session_state.pop("result", None)
         st.session_state.pop("config", None)
+        st.session_state.pop("pending_config", None)
         try:
             config = (
                 Analysis.from_dict(yaml.safe_load(settings_file.getvalue()))
@@ -110,10 +111,36 @@ with st.sidebar:
                     end=end or None,
                 )
             )
-            with st.spinner("Calculating historical windows"):
-                st.session_state.result = analyze(config, catalog, cache)
-                st.session_state.config = config
+            if missing_history(config, catalog, cache):
+                st.session_state.pending_config = config
+            else:
+                with st.spinner("Calculating historical windows"):
+                    st.session_state.result = analyze(config, catalog, cache)
+                    st.session_state.config = config
         except (ValueError, TypeError, OSError, yaml.YAMLError) as error:
+            st.error(str(error))
+    if "pending_config" in st.session_state:
+        pending = st.session_state.pending_config
+        try:
+            missing = missing_history(pending, catalog, cache)
+            manual = [asset for asset in missing if not asset.sources]
+            if missing:
+                st.info("Download history for " + ", ".join(asset.name for asset in missing) + ".")
+            if manual:
+                st.warning(
+                    "Import CSV history in Data library for "
+                    + ", ".join(asset.name for asset in manual)
+                    + "."
+                )
+            elif st.button("Download and run analysis", type="primary", width="stretch"):
+                for asset in missing:
+                    with st.spinner(f"Downloading {asset.name}"):
+                        cache.sync(asset)
+                with st.spinner("Calculating historical windows"):
+                    st.session_state.result = analyze(pending, catalog, cache)
+                    st.session_state.config = pending
+                    st.session_state.pop("pending_config", None)
+        except (ValueError, TypeError, OSError) as error:
             st.error(str(error))
     st.caption("Charts show the most recently run analysis.")
 

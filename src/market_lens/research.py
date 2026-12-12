@@ -149,3 +149,27 @@ def insights(windows: pd.DataFrame) -> list[str]:
             f"{sample.start.min().date()} to {sample.start.max().date()}."
         )
     return messages
+
+
+def missing_history(config: Analysis, registry: dict[str, Asset], cache: Cache) -> list[Asset]:
+    """Find unavailable asset and reference histories for a pending analysis."""
+    required = {}
+    for asset_id in config.assets:
+        asset = registry.get(asset_id)
+        if asset is None or asset.basis not in {"price", "total", "adjusted"}:
+            raise ValueError(f"Unknown investment asset {asset_id}")
+        if config.total_return and asset.basis == "price":
+            if not asset.total_return_id:
+                raise ValueError(f"{asset.name} has no configured total-return history")
+            asset = registry[asset.total_return_id]
+        required[asset.id] = asset
+        target = asset.currency if config.currency == "native" else config.currency
+        if target != asset.currency:
+            required["usdinr"] = registry["usdinr"]
+        if config.real:
+            cpi_id = config.inflation_asset or f"cpi_{target.lower()}"
+            cpi = registry.get(cpi_id)
+            if cpi is None or cpi.basis != "cpi" or cpi.currency != target:
+                raise ValueError(f"{cpi_id} must be a CPI series in {target}")
+            required[cpi_id] = cpi
+    return [asset for asset in required.values() if cache.read(asset) is None]
