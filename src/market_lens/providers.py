@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import requests
 
+from .http import http_session
 from .registry import Asset, Source
 
 NIFTY_ORIGIN = "https://www.niftyindices.com"
@@ -64,9 +65,10 @@ def _fred(source: Source, asset: Asset, start: date | None, _cache: Path) -> pd.
     params = {"id": source.symbol}
     if start:
         params["cosd"] = start.isoformat()
-    response = requests.get(
-        "https://fred.stlouisfed.org/graph/fredgraph.csv", params=params, timeout=35
-    )
+    with http_session() as session:
+        response = session.get(
+            "https://fred.stlouisfed.org/graph/fredgraph.csv", params=params, timeout=(10, 35)
+        )
     response.raise_for_status()
     table = pd.read_csv(StringIO(response.text))
     dates = table.get("observation_date", table.get("DATE"))
@@ -91,16 +93,17 @@ def _yahoo(source: Source, asset: Asset, start: date | None, cache: Path) -> pd.
 
 
 def _world_bank(source: Source, asset: Asset, _start: date | None, _cache: Path) -> pd.Series:
-    page = requests.get(BANK_REPORT, timeout=25)
-    page.raise_for_status()
-    match = BANK_WORKBOOK.search(page.text)
-    if not match:
-        raise ValueError("Monthly workbook link missing on the World Bank page")
-    url = urljoin(BANK_REPORT, match[1])
-    if urlsplit(url).hostname != "thedocs.worldbank.org":
-        raise ValueError("Unexpected World Bank workbook host")
-    response = requests.get(url, timeout=45)
-    response.raise_for_status()
+    with http_session() as session:
+        page = session.get(BANK_REPORT, timeout=(10, 25))
+        page.raise_for_status()
+        match = BANK_WORKBOOK.search(page.text)
+        if not match:
+            raise ValueError("Monthly workbook link missing on the World Bank page")
+        url = urljoin(BANK_REPORT, match[1])
+        if urlsplit(url).hostname != "thedocs.worldbank.org":
+            raise ValueError("Unexpected World Bank workbook host")
+        response = session.get(url, timeout=(10, 45))
+        response.raise_for_status()
     return parse_world_bank(response.content, source.symbol, asset.frequency)
 
 
@@ -136,7 +139,7 @@ def _nse(source: Source, asset: Asset, start: date | None, _cache: Path) -> pd.S
         "Referer": NIFTY_REPORT,
         "Origin": NIFTY_ORIGIN,
     }
-    with requests.Session() as session:
+    with http_session() as session:
         session.headers.update(headers)
         response = session.post(
             f"{NIFTY_ORIGIN}/BackPage/{endpoint}",
@@ -228,7 +231,7 @@ def _mospi(source: Source, asset: Asset, _start: date | None, _cache: Path) -> p
         params.update(level="Group", series="Current", group_code="0", subgroup_code="0.99")
     rows = []
     total_pages = 1
-    with requests.Session() as session:
+    with http_session() as session:
         page = 1
         while page <= total_pages:
             response = session.get(

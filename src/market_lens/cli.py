@@ -66,6 +66,8 @@ def sync(
         try:
             history = cache.sync(catalog[asset_id], full=full)
             typer.echo(f"{asset_id}  {coverage(history)}")
+            for attempt in history.source.attempts:
+                typer.echo(f"  {attempt}")
         except (ValueError, OSError) as error:
             typer.echo(str(error), err=True)
             failed = True

@@ -345,3 +345,16 @@ def test_catalog_reports_corrupt_cache_with_nonzero_exit(tmp_path):
     assert result.exit_code == 1
     assert "invalid local cache" in result.output
     assert "nifty50" in result.output
+
+
+def test_successful_fallback_records_attempts(tmp_path, monkeypatch):
+    def unavailable(*_args):
+        raise TimeoutError("temporary")
+
+    monkeypatch.setitem(FETCH, "fred", unavailable)
+    monkeypatch.setitem(FETCH, "yahoo", lambda *_: levels(["2000-01-03"], [100]))
+    asset = load_registry()["nasdaq100"]
+    cache = Cache(tmp_path)
+    result = cache.sync(asset)
+    assert result.source.attempts == ("fred failed (TimeoutError)", "yahoo succeeded")
+    assert list(cache.read(asset).source.attempts) == list(result.source.attempts)

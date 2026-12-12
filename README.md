@@ -190,3 +190,8 @@ history remains available as the currency default. The 2012-base asset selects M
 Current series to avoid overlapping Current and Back records. Series with different bases
 are retained separately. Automatic linking across bases requires a separately validated
 methodology and is excluded from these downloads.
+
+Public HTTP data providers retry transient connection/read failures and HTTP 429, 502, 503
+and 504 responses at most twice. Backoff is bounded. Permanent HTTP errors fail immediately.
+Successful downloads record source attempts, including any fallback, in the cache provenance.
+The CLI and Data library display those attempts. Yahoo uses yfinance's transport.

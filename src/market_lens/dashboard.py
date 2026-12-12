@@ -148,6 +148,7 @@ with data_tab:
                         "End": history.prices.index[-1].date(),
                         "Observations": len(history.prices),
                         "Refreshed": history.source.refreshed_at,
+                        "Source attempts": " · ".join(history.source.attempts),
                     }
                 )
         except (ValueError, OSError) as error:

@@ -24,6 +24,7 @@ class Provenance:
     basis: str
     refreshed_at: str
     reconciled_at: str
+    attempts: tuple[str, ...] = ()
 
     def __post_init__(self):
         refreshed = datetime.fromisoformat(self.refreshed_at)
@@ -131,6 +132,7 @@ class Cache:
                     f"{asset.id}: imported history is protected. Use --full to replace it."
                 )
             errors = []
+            attempts = []
             for source in asset.sources:
                 start = None if full else _incremental_start(asset, source, previous)
                 try:
@@ -155,9 +157,18 @@ class Cache:
                             )
                 except Exception as error:
                     errors.append(f"{source.provider}: {error}")
+                    attempts.append(f"{source.provider} failed ({type(error).__name__})")
                     continue
                 reconciled_at = previous.source.reconciled_at if start and previous else None
-                result = History(prices, _provenance(asset, source, reconciled_at))
+                result = History(
+                    prices,
+                    _provenance(
+                        asset,
+                        source,
+                        reconciled_at,
+                        tuple([*attempts, f"{source.provider} succeeded"]),
+                    ),
+                )
                 self._write(asset, result)
                 return result
             raise ValueError(f"{asset.name}: " + " · ".join(errors))
@@ -178,7 +189,10 @@ def _incremental_start(asset: Asset, source: Source, previous: History | None) -
 
 
 def _provenance(
-    asset: Asset, source: Source | None = None, reconciled_at: str | None = None
+    asset: Asset,
+    source: Source | None = None,
+    reconciled_at: str | None = None,
+    attempts: tuple[str, ...] = (),
 ) -> Provenance:
     now = datetime.now(UTC).isoformat(timespec="seconds")
     return Provenance(
@@ -190,4 +204,5 @@ def _provenance(
         asset.basis,
         now,
         reconciled_at or now,
+        attempts,
     )
