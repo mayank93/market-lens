@@ -55,6 +55,8 @@ def location(source: Source) -> str:
         return "https://finance.yahoo.com/"
     if source.provider == "nse":
         return NIFTY_REPORT
+    if source.provider == "mospi":
+        return "https://esankhyiki.mospi.gov.in/macroindicators?product=cpi&tab=api"
     return BANK_REPORT
 
 
@@ -205,3 +207,77 @@ def import_history(
 
 
 FETCH = {"fred": _fred, "yahoo": _yahoo, "world_bank": _world_bank, "nse": _nse}
+
+
+def _mospi(source: Source, asset: Asset, _start: date | None, _cache: Path) -> pd.Series:
+    if (
+        source.symbol not in {"2012", "2024"}
+        or asset.basis != "cpi"
+        or asset.frequency != "monthly"
+    ):
+        raise ValueError("MoSPI supports monthly CPI with explicit 2012 or 2024 base")
+    params = {
+        "base_year": source.symbol,
+        "state_code": "1" if source.symbol == "2024" else "99",
+        "sector_code": "3",
+        "limit": 100,
+    }
+    if source.symbol == "2024":
+        params["division_code"] = "0"
+    else:
+        params.update(level="Group", series="Current", group_code="0", subgroup_code="0.99")
+    rows = []
+    total_pages = 1
+    with requests.Session() as session:
+        page = 1
+        while page <= total_pages:
+            response = session.get(
+                "https://api.mospi.gov.in/api/cpi/getCPIData",
+                params={**params, "page": page},
+                timeout=(10, 35),
+            )
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict) or payload.get("statusCode") is not True:
+                raise ValueError("MoSPI CPI request did not succeed")
+            batch = payload.get("data")
+            meta = payload.get("meta_data", {})
+            pages = meta.get("totalPages")
+            if (
+                not isinstance(batch, list)
+                or not batch
+                or type(pages) is not int
+                or not 1 <= pages <= 100
+                or meta.get("page") != page
+                or (page > 1 and pages != total_pages)
+            ):
+                raise ValueError("Unexpected or incomplete MoSPI pagination")
+            total_pages = pages
+            rows.extend(batch)
+            page += 1
+        if meta.get("totalRecords") != len(rows):
+            raise ValueError("MoSPI CPI record count does not match downloaded pages")
+    return parse_mospi(rows, source.symbol)
+
+
+def parse_mospi(rows: list[dict], base: str) -> pd.Series:
+    table = pd.DataFrame(rows)
+    required = {"year", "month", "state", "sector", "index"}
+    base_key = "base_year" if base == "2024" else "baseyear"
+    headline_key = "division" if base == "2024" else "group"
+    if not (required | {base_key, headline_key}).issubset(table.columns):
+        raise ValueError("Unexpected MoSPI CPI columns")
+    expected = "CPI (General)" if base == "2024" else "General"
+    if (
+        not table[base_key].astype(str).eq(base).all()
+        or not table.state.eq("All India").all()
+        or not table.sector.eq("Combined").all()
+        or not table[headline_key].eq(expected).all()
+        or table["index"].isna().any()
+    ):
+        raise ValueError("MoSPI returned a different CPI base, sector or aggregate")
+    dates = pd.to_datetime(table.year.astype(str) + "-" + table.month, format="%Y-%B")
+    return normalize(dates, table["index"], "monthly")
+
+
+FETCH["mospi"] = _mospi

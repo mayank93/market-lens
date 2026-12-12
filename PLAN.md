@@ -23,3 +23,16 @@ FX and CPI dependencies. The README records the verified coverage and source acc
 
 Advanced chart types, valuation conditioning, rotation analytics, cash-flow and portfolio
 backtesting, statistical cycle models and MCP remain in the roadmap.
+
+## Tracked roadmap
+
+- [#1 Extend India CPI coverage with current official MoSPI series](https://github.com/mayank93/market-lens/issues/1)
+- [#2 Add bounded provider retries and download diagnostics](https://github.com/mayank93/market-lens/issues/2)
+- [#3 Add cross-asset rotation and correlation research](https://github.com/mayank93/market-lens/issues/3)
+- [#4 Add historical lump-sum and SIP simulations](https://github.com/mayank93/market-lens/issues/4)
+- [#5 Add portfolio allocation and periodic rebalancing](https://github.com/mayank93/market-lens/issues/5)
+- [#6 Add valuation conditioning with point-in-time observations](https://github.com/mayank93/market-lens/issues/6)
+- [#7 Extend distribution and contribution chart views](https://github.com/mayank93/market-lens/issues/7)
+- [#8 Add exploratory long-term cycle diagnostics](https://github.com/mayank93/market-lens/issues/8)
+- [#9 Expose cached Market Lens research through a read-only MCP server](https://github.com/mayank93/market-lens/issues/9)
+- [#10 Enable hosted GitHub Actions checks with workflow-authorized authentication](https://github.com/mayank93/market-lens/issues/10)

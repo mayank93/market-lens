@@ -98,3 +98,16 @@ assets:
     frequency: monthly
     basis: cpi
     sources: [{provider: fred, symbol: CPIAUCNS}]
+
+  - id: cpi_inr_2012
+    name: India CPI (MoSPI, 2012 base)
+    currency: INR
+    frequency: monthly
+    basis: cpi
+    sources: [{provider: mospi, symbol: '2012'}]
+  - id: cpi_inr_2024
+    name: India CPI (MoSPI, 2024 base)
+    currency: INR
+    frequency: monthly
+    basis: cpi
+    sources: [{provider: mospi, symbol: '2024'}]

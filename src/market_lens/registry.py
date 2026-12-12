@@ -17,7 +17,7 @@ class Source:
     start: str | None = None
 
     def __post_init__(self) -> None:
-        if self.provider not in {"fred", "yahoo", "world_bank", "nse"} or not self.symbol:
+        if self.provider not in {"fred", "yahoo", "world_bank", "nse", "mospi"} or not self.symbol:
             raise ValueError(f"Invalid provider or symbol for {self.provider}")
         if self.start is not None:
             date.fromisoformat(self.start)

@@ -167,7 +167,7 @@ def _incremental_start(asset: Asset, source: Source, previous: History | None) -
     if (
         previous is None
         or (source.provider, source.symbol) != (previous.source.provider, previous.source.symbol)
-        or source.provider == "world_bank"
+        or source.provider in {"world_bank", "mospi"}
         or previous.source.elapsed_days >= 30
         # Yahoo Close also reflects historical stock splits, requiring a whole-series refresh.
         or source.provider == "yahoo"

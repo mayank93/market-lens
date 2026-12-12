@@ -60,6 +60,12 @@ with st.sidebar:
     common = st.checkbox("Compare common investment dates", value=True)
     total = st.checkbox("Use total or adjusted returns")
     real = st.checkbox("Adjust for inflation")
+    inflation_asset = st.selectbox(
+        "Inflation series",
+        [None, *[key for key, asset in catalog.items() if asset.basis == "cpi"]],
+        format_func=lambda key: catalog[key].name if key else "Currency default",
+        disabled=not real,
+    )
     with st.expander("Entry and exit prices", expanded=True):
         method_entry = st.selectbox("Entry method", ["mean", "close", "median", "geometric"])
         period_entry = st.text_input("Entry averaging period", "1m")
@@ -89,6 +95,7 @@ with st.sidebar:
                     common_period=common,
                     total_return=total,
                     real=real,
+                    inflation_asset=inflation_asset,
                     entry=Averaging(period_entry, method_entry),
                     exit=Averaging(period_exit, method_exit),
                     start=start or None,

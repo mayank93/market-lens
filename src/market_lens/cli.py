@@ -122,6 +122,7 @@ def analyze(
     exit_period: str = "1m",
     method: str = "mean",
     real: bool = False,
+    inflation_asset: str | None = None,
     total_return: bool = False,
     common_period: bool = True,
     config: Annotated[Path | None, typer.Option(exists=True)] = None,
@@ -148,6 +149,7 @@ def analyze(
                 entry=Averaging(entry_period, method),
                 exit=Averaging(exit_period, method),
                 real=real,
+                inflation_asset=inflation_asset,
                 total_return=total_return,
                 common_period=common_period,
             )

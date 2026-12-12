@@ -174,3 +174,19 @@ Full refreshes also guard against losing dates inside an existing cached series.
 are reconciled in full because historical Close values can change after a stock split.
 Cache validation checks price types, date normalization and refresh metadata. Regression tests
 exercise concurrent refreshes, damaged XLSX uploads, failed dashboard runs and empty exports.
+
+## Current India CPI series
+
+Download the explicit MoSPI base-year series and select one for real returns.
+
+```bash
+uv run market-lens sync --assets cpi_inr_2012,cpi_inr_2024
+uv run market-lens analyze --assets nifty50 --real --inflation-asset cpi_inr_2024
+```
+
+The dashboard offers the same Inflation series selector. Verified 2024-base coverage runs
+from January 2013 through October 2026, including MoSPI's back series. The existing OECD
+history remains available as the currency default. The 2012-base asset selects MoSPI's
+Current series to avoid overlapping Current and Back records. Series with different bases
+are retained separately. Automatic linking across bases requires a separately validated
+methodology and is excluded from these downloads.

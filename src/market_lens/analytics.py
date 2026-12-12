@@ -39,6 +39,7 @@ class Analysis:
     exit: Averaging = Averaging()
     currency: str = "INR"
     real: bool = False
+    inflation_asset: str | None = None
     total_return: bool = False
     common_period: bool = True
     start: str | None = None
@@ -58,6 +59,11 @@ class Analysis:
         for name in ("real", "total_return", "common_period"):
             if type(getattr(self, name)) is not bool:
                 raise ValueError(f"{name} must be true or false")
+        if self.inflation_asset is not None and (
+            not isinstance(self.inflation_asset, str)
+            or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.inflation_asset)
+        ):
+            raise ValueError("Inflation asset must be a configured asset identifier")
         for duration in (*self.horizons, self.step):
             offset(duration)
         if self.currency not in {"INR", "USD", "native"}:
