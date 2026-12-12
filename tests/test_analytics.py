@@ -158,3 +158,14 @@ def test_price_validation_rejects_non_numeric_or_intraday_history(prices):
 
     with pytest.raises(ValueError):
         check_prices(prices)
+
+
+def test_nullable_missing_prices_cannot_enter_the_cache():
+    from market_lens.analytics import check_prices
+
+    prices = pd.Series(
+        [100.0, pd.NA], dtype="Float64", index=pd.date_range("2000-01-01", periods=2)
+    )
+    with pytest.raises(ValueError):
+        check_prices(prices)
+    check_prices(prices, allow_missing=True)

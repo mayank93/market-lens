@@ -73,6 +73,8 @@ with st.sidebar:
         end = st.text_input("Latest exit date", placeholder="YYYY-MM-DD")
     settings_file = st.file_uploader("Load analysis settings", type=["yaml", "yml"])
     if st.button("Run analysis", type="primary", width="stretch"):
+        st.session_state.pop("result", None)
+        st.session_state.pop("config", None)
         try:
             config = (
                 Analysis.from_dict(yaml.safe_load(settings_file.getvalue()))
@@ -187,7 +189,7 @@ with research_tab:
             view = st.selectbox("Chart view", ["Line", "Bar", "Histogram", "Box", "Heatmap"])
             chart_data = data
             if view == "Heatmap":
-                heat_asset = st.selectbox("Heatmap asset", config.assets)
+                heat_asset = st.selectbox("Heatmap asset", data.asset.unique().tolist())
                 chart_data = data[data.asset.eq(heat_asset)]
             figure = return_chart(chart_data, view)
             st.plotly_chart(
@@ -282,7 +284,9 @@ using actual elapsed days divided by 365.2425.
 Entry and exit averaging are independent. Mean, median and geometric averages include
 observations after the trailing period's lower bound through the anchor. A full averaging
 period must be available. Closing prices use the latest observation on or before an anchor.
-Monthly and yearly rolling steps use month-end anchors. Daily and weekly steps use calendar
+Monthly and yearly rolling steps use month-end anchors. Month/year horizons starting
+at month-end also end at month-end. Monthly averaging uses month-end boundaries.
+Daily and weekly steps use calendar
 days, so weekend anchors can resolve to the same trading day.
 
 Windows crossing large gaps or missing currency and inflation observations are excluded.

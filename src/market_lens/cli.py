@@ -98,14 +98,18 @@ def import_file(
 def catalog(data_dir: DataDir = DEFAULT_DATA, registry: RegistryFile = None) -> None:
     """List configured assets and locally available history."""
     cache = Cache(data_dir)
+    failed = False
     for asset in registry_for(registry).values():
         try:
             history = cache.read(asset)
         except ValueError as error:
             typer.echo(str(error), err=True)
+            failed = True
             continue
         details = coverage(history) if history else "no local history"
         typer.echo(f"{asset.id:<20} {asset.name} · {asset.currency} · {asset.basis} · {details}")
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command()

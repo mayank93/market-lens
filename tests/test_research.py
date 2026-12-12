@@ -108,3 +108,35 @@ def test_price_charts_use_the_selected_comparison_range(tmp_path):
     visible = result.prices["nifty50"]
     assert visible.index.min() >= pd.Timestamp("2002-01-01")
     assert visible.index.max() <= pd.Timestamp("2004-12-31")
+
+
+def test_empty_analysis_exports_parseable_csv_headers(tmp_path):
+    from typer.testing import CliRunner
+
+    from market_lens.cli import app
+
+    data_dir = tmp_path / "data"
+    asset = load_registry()["nifty50"]
+    Cache(data_dir).import_prices(
+        asset, pd.Series([100.0, 110.0], index=pd.date_range("2000-01-01", periods=2))
+    )
+    output = tmp_path / "exports"
+    result = CliRunner().invoke(
+        app,
+        [
+            "analyze",
+            "--assets",
+            "nifty50",
+            "--windows",
+            "10y",
+            "--data-dir",
+            str(data_dir),
+            "--output",
+            str(output),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    summary = pd.read_csv(output / "statistics.csv")
+    assert summary.empty
+    assert {"asset", "horizon", "windows", "median"}.issubset(summary.columns)
+    assert pd.read_csv(output / "windows.csv").empty

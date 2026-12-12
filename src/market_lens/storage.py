@@ -25,6 +25,12 @@ class Provenance:
     refreshed_at: str
     reconciled_at: str
 
+    def __post_init__(self):
+        refreshed = datetime.fromisoformat(self.refreshed_at)
+        reconciled = datetime.fromisoformat(self.reconciled_at)
+        if refreshed.tzinfo is None or reconciled.tzinfo is None or reconciled > refreshed:
+            raise ValueError("Cache refresh timestamps must be ordered and timezone-aware")
+
     @property
     def elapsed_days(self) -> int:
         return (datetime.now(UTC) - datetime.fromisoformat(self.reconciled_at)).days
@@ -59,6 +65,8 @@ class Cache:
                 raise ValueError("Inconsistent or empty cache")
             source = Provenance(**json.loads(table["provenance"].iat[0]))
             check_prices(table.set_index("date")["price"])
+            if asset.frequency == "monthly" and not table["date"].dt.is_month_end.all():
+                raise ValueError("Monthly cache observations must use month-end dates")
         except (duckdb.Error, ValueError, TypeError, KeyError, IndexError) as error:
             raise ValueError(
                 f"{asset.id}: invalid local cache, re-import or use sync --full to repair"
@@ -78,6 +86,8 @@ class Cache:
 
     def _write(self, asset: Asset, history: History) -> None:
         check_prices(history.prices)
+        if asset.frequency == "monthly" and not history.prices.index.is_month_end.all():
+            raise ValueError("Monthly observations must use month-end dates")
         path = self._path(asset.id)
         frame = history.prices.rename_axis("date").rename("price").reset_index()
         frame["provenance"] = json.dumps(asdict(history.source))
@@ -137,6 +147,12 @@ class Cache:
                         or prices.index[-1] < previous.prices.index[-1]
                     ):
                         raise ValueError("Downloaded history would shorten the current cache")
+                    if previous is not None:
+                        missing = previous.prices.index.difference(prices.index)
+                        if len(missing):
+                            raise ValueError(
+                                f"Downloaded history would remove {len(missing)} cached observations"
+                            )
                 except Exception as error:
                     errors.append(f"{source.provider}: {error}")
                     continue
@@ -153,7 +169,8 @@ def _incremental_start(asset: Asset, source: Source, previous: History | None) -
         or (source.provider, source.symbol) != (previous.source.provider, previous.source.symbol)
         or source.provider == "world_bank"
         or previous.source.elapsed_days >= 30
-        or (source.provider == "yahoo" and asset.basis in {"adjusted", "total"})
+        # Yahoo Close also reflects historical stock splits, requiring a whole-series refresh.
+        or source.provider == "yahoo"
     ):
         return None
     overlap = 100 if asset.frequency == "monthly" else 14

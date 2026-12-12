@@ -4,6 +4,7 @@ from datetime import date
 from io import BytesIO, StringIO
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
+from zipfile import BadZipFile
 
 import numpy as np
 import pandas as pd
@@ -191,7 +192,10 @@ def import_history(
     if suffix == ".csv":
         table = pd.read_csv(BytesIO(content))
     elif suffix == ".xlsx":
-        table = pd.read_excel(BytesIO(content))
+        try:
+            table = pd.read_excel(BytesIO(content))
+        except (BadZipFile, KeyError, ValueError) as error:
+            raise ValueError("Unable to read the uploaded XLSX workbook") from error
     else:
         raise ValueError("Use a CSV or XLSX file")
     if not {date_column, price_column}.issubset(table.columns):

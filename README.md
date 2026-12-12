@@ -169,3 +169,8 @@ Refreshes preserve existing date coverage, including during full reconciliation.
 protects imported history and reports how to request a full replacement. Corrupt caches produce
 a recovery message and can be rebuilt using a full sync. Imports and downloads validate positive,
 finite, uniquely dated prices before an atomic cache replacement.
+
+Full refreshes also guard against losing dates inside an existing cached series. Yahoo histories
+are reconciled in full because historical Close values can change after a stock split.
+Cache validation checks price types, date normalization and refresh metadata. Regression tests
+exercise concurrent refreshes, damaged XLSX uploads, failed dashboard runs and empty exports.

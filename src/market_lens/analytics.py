@@ -103,6 +103,7 @@ def check_prices(prices: pd.Series, *, allow_missing: bool = False):
         or is_complex_dtype(prices.dtype)
         or not prices.index.is_monotonic_increasing
         or not prices.index.is_unique
+        or (not allow_missing and prices.isna().any())
         or not np.isfinite(prices.dropna() if allow_missing else prices).all()
         or prices.le(0).any()
     ):

@@ -103,10 +103,10 @@ def test_sources_are_not_spliced(tmp_path, monkeypatch):
 
     def fred(_source, _asset, start, _cache):
         seen.append(start)
-        return levels(["2019-01-01", "2020-01-02"], [100, 115])
+        return levels(["2019-01-01", "2020-01-01", "2020-01-02"], [100, 110, 115])
 
     monkeypatch.setitem(FETCH, "fred", fred)
-    assert list(cache.sync(asset).prices) == [100, 115]
+    assert list(cache.sync(asset).prices) == [100, 110, 115]
     assert seen == [None]
 
 
@@ -140,7 +140,7 @@ def test_full_sync_cannot_truncate_existing_history(tmp_path, monkeypatch):
         )
     with pytest.raises(ValueError, match="shorten"):
         cache.sync(asset, full=True)
-    pd.testing.assert_series_equal(cache.read(asset).prices, original)
+    pd.testing.assert_series_equal(cache.read(asset).prices, original, check_freq=False)
 
 
 def test_imported_history_survives_routine_sync(tmp_path, monkeypatch):
@@ -158,7 +158,7 @@ def test_invalid_import_cannot_replace_good_cache(tmp_path):
     cache.import_prices(asset, original)
     with pytest.raises(ValueError, match="positive"):
         cache.import_prices(asset, pd.Series([-100], index=original.index))
-    pd.testing.assert_series_equal(cache.read(asset).prices, original)
+    pd.testing.assert_series_equal(cache.read(asset).prices, original, check_freq=False)
 
 
 def test_failed_atomic_replace_leaves_cache_unchanged(tmp_path, monkeypatch):
@@ -173,7 +173,7 @@ def test_failed_atomic_replace_leaves_cache_unchanged(tmp_path, monkeypatch):
     monkeypatch.setattr("market_lens.storage.os.replace", fail)
     with pytest.raises(OSError, match="disk failure"):
         cache.import_prices(asset, levels(["1990-01-01"], [200]))
-    pd.testing.assert_series_equal(cache.read(asset).prices, original)
+    pd.testing.assert_series_equal(cache.read(asset).prices, original, check_freq=False)
     assert not list(tmp_path.glob("*.tmp"))
 
 
@@ -243,3 +243,105 @@ def test_nse_html_or_unexpected_payload_has_clear_error(body):
     response._content = body
     with pytest.raises(ValueError, match="NSE"):
         decode_nse(response)
+
+
+def test_full_sync_rejects_loss_of_interior_observations(tmp_path, monkeypatch):
+    cache = Cache(tmp_path)
+    asset = load_registry()["nasdaq100"]
+    original = levels(["2000-01-03", "2000-01-04", "2000-01-05"], [100, 110, 120])
+    cache.import_prices(asset, original)
+    for provider in ("fred", "yahoo"):
+        monkeypatch.setitem(
+            FETCH, provider, lambda *_: levels(["2000-01-03", "2000-01-05"], [100, 120])
+        )
+    with pytest.raises(ValueError, match="remove 1 cached"):
+        cache.sync(asset, full=True)
+    pd.testing.assert_series_equal(cache.read(asset).prices, original, check_freq=False)
+
+
+def test_yahoo_price_history_reconciles_splits_across_the_full_series(tmp_path, monkeypatch):
+    calls = []
+
+    def yahoo(_source, _asset, start, _cache):
+        calls.append(start)
+        return levels(["2000-01-03", "2000-01-04"], [100, 110] if len(calls) == 1 else [50, 55])
+
+    monkeypatch.setitem(FETCH, "yahoo", yahoo)
+    asset = load_registry()["googl"]
+    cache = Cache(tmp_path)
+    cache.sync(asset)
+    assert cache.sync(asset).prices.tolist() == [50, 55]
+    assert calls == [None, None]
+
+
+def test_invalid_provenance_is_recoverable(tmp_path):
+    import json
+
+    import duckdb
+
+    asset = load_registry()["nasdaq100"]
+    cache = Cache(tmp_path)
+    cache.import_prices(asset, levels(["2000-01-03"], [100]))
+    path = tmp_path / "nasdaq100.parquet"
+    with duckdb.connect(config={"threads": 1}) as connection:
+        table = connection.execute("SELECT * FROM read_parquet(?)", [str(path)]).df()
+        metadata = json.loads(table.provenance.iloc[0])
+        metadata["reconciled_at"] = "broken-timestamp"
+        table["provenance"] = json.dumps(metadata)
+        connection.register("broken", table)
+        connection.execute("COPY broken TO ? (FORMAT PARQUET)", [str(path)])
+    with pytest.raises(ValueError, match="invalid local cache"):
+        cache.read(asset)
+
+
+def test_concurrent_refreshes_preserve_both_updates(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    asset = load_registry()["nasdaq100"]
+    cache = Cache(tmp_path)
+    counter = []
+    ready = Barrier(2)
+
+    def fetch(_source, _asset, _start, _cache):
+        counter.append(len(counter))
+        day = len(counter) + 2
+        return levels([f"2000-01-{day:02d}"], [100 + day])
+
+    monkeypatch.setitem(FETCH, "fred", fetch)
+    cache.sync(asset)
+
+    def refresh():
+        ready.wait(timeout=5)
+        return Cache(tmp_path).sync(asset)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(refresh) for _ in range(2)]
+        for future in futures:
+            future.result(timeout=10)
+    assert cache.read(asset).prices.index.day.tolist() == [3, 4, 5]
+
+
+def test_monthly_cache_rejects_daily_dates(tmp_path):
+    asset = load_registry()["gold"]
+    with pytest.raises(ValueError, match="month-end"):
+        Cache(tmp_path).import_prices(asset, levels(["2000-01-03"], [100]))
+
+
+def test_invalid_xlsx_archive_is_a_clean_input_error():
+    from zipfile import ZipFile
+
+    workbook = BytesIO()
+    with ZipFile(workbook, "w") as archive:
+        archive.writestr("unrelated.txt", "invalid workbook")
+        archive.writestr("xl/workbook.xml", "<workbook/>")
+    with pytest.raises(ValueError, match="Unable to read"):
+        import_history(workbook.getvalue(), "broken.xlsx", load_registry()["gold"], "date", "price")
+
+
+def test_catalog_reports_corrupt_cache_with_nonzero_exit(tmp_path):
+    (tmp_path / "nasdaq100.parquet").write_bytes(b"invalid parquet")
+    result = CliRunner().invoke(app, ["catalog", "--data-dir", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "invalid local cache" in result.output
+    assert "nifty50" in result.output

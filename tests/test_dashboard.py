@@ -53,3 +53,40 @@ def test_dashboard_launcher_uses_local_headless_server(monkeypatch):
     assert "--server.headless=true" in commands[0]
     assert "--server.address=127.0.0.1" in commands[0]
     assert "--server.port=8600" in commands[0]
+
+
+def test_failed_analysis_clears_previous_results(tmp_path, monkeypatch):
+    monkeypatch.setenv("MARKET_LENS_DATA_DIR", str(tmp_path))
+    app = AppTest.from_file(
+        str(Path(__file__).parents[1] / "src" / "market_lens" / "dashboard.py")
+    ).run(timeout=30)
+    # Simulate a previous successful run without depending on network or cached fixtures.
+    app.session_state["result"] = object()
+    next(box for box in app.text_input if box.label == "Holding periods").set_value("invalid")
+    next(button for button in app.button if button.label == "Run analysis").click().run(timeout=30)
+    assert not app.exception
+    assert app.error
+    assert not app.metric
+
+
+def test_heatmap_excludes_assets_without_completed_windows(tmp_path, monkeypatch):
+    monkeypatch.setenv("MARKET_LENS_DATA_DIR", str(tmp_path))
+    catalog = load_registry()
+    cache = Cache(tmp_path)
+    dates = pd.date_range("2000-01-01", "2015-12-31", freq="B")
+    for key in ["nifty50", "nasdaq_composite", "usdinr"]:
+        cache.import_prices(catalog[key], pd.Series(100.0, index=dates))
+    months = pd.date_range("2015-01-31", periods=12, freq="ME")
+    cache.import_prices(catalog["gold"], pd.Series(100.0, index=months))
+    app = AppTest.from_file(
+        str(Path(__file__).parents[1] / "src" / "market_lens" / "dashboard.py")
+    ).run(timeout=30)
+    next(box for box in app.checkbox if box.label == "Compare common investment dates").uncheck()
+    next(button for button in app.button if button.label == "Run analysis").click().run(timeout=30)
+    assert not app.exception
+    next(box for box in app.selectbox if box.label == "Chart view").set_value("Heatmap").run(
+        timeout=30
+    )
+    assert not app.exception
+    assets = next(box for box in app.selectbox if box.label == "Heatmap asset")
+    assert "gold" not in assets.options

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from .analytics import Analysis, rolling_returns, statistics, transform
+from .analytics import COLUMNS, Analysis, rolling_returns, statistics, transform
 from .registry import Asset
 from .storage import Cache, History
 
@@ -94,8 +94,13 @@ def analyze(config: Analysis, registry: dict[str, Asset], cache: Cache) -> Resul
                 warnings.append(f"{asset_id} · {horizon}: no completed windows match the settings.")
             windows["asset"] = asset_id
             windows["horizon"] = horizon
-            frames.append(windows)
-    combined = pd.concat(frames, ignore_index=True)
+            if not windows.empty:
+                frames.append(windows)
+    combined = (
+        pd.concat(frames, ignore_index=True)
+        if frames
+        else pd.DataFrame(columns=[*COLUMNS, "asset", "horizon"])
+    )
     if config.common_period and not combined.empty:
         complete = combined.groupby(["horizon", "anchor"]).asset.transform("nunique")
         combined = combined.loc[complete.eq(len(config.assets))].reset_index(drop=True)
