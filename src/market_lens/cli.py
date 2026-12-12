@@ -203,3 +203,46 @@ def dashboard(
             env=environment,
         )
     )
+
+
+@app.command()
+def simulate(
+    asset: str,
+    start: str,
+    end: str,
+    initial: float = 100000.0,
+    monthly: float = 0.0,
+    currency: str = "INR",
+    output: Path = Path("exports/simulation"),
+    data_dir: DataDir = DEFAULT_DATA,
+    registry: RegistryFile = None,
+):
+    """Simulate historical contributions using observed execution prices."""
+    import json
+
+    from .analytics import Analysis
+    from .research import analyze as run_analysis
+    from .simulation import simulate as run_simulation
+
+    try:
+        result = run_analysis(
+            Analysis(assets=(asset,), currency=currency), registry_for(registry), Cache(data_dir)
+        )
+        simulation = run_simulation(
+            result.prices[asset],
+            start,
+            end,
+            initial,
+            monthly,
+            result.histories[asset].source.frequency,
+        )
+        simulation.summary.update(asset=asset, currency=currency)
+        output.mkdir(parents=True, exist_ok=True)
+        simulation.transactions.to_csv(output / "transactions.csv", index=False)
+        simulation.values.to_csv(output / "values.csv")
+        (output / "summary.json").write_text(
+            json.dumps(simulation.summary, indent=2, allow_nan=False)
+        )
+    except (ValueError, TypeError, OSError) as error:
+        fail(str(error))
+    typer.echo(json.dumps(simulation.summary, indent=2))

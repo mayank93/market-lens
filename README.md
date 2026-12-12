@@ -200,3 +200,13 @@ The Rotation tab compares completed month-end observations in a shared currency.
 correlation matrices, rolling correlations, relative-price ratios and trailing-return leadership,
 with CSV downloads. Native-currency comparisons across INR and USD require a common currency
 selection. Missing monthly observations remain gaps.
+
+The Simulation tab supports lump-sum investments and monthly contributions using the selected
+nominal price history. The initial investment and first monthly contribution execute together.
+Purchases use the next observed date within the frequency tolerance. Final value uses the last
+observed date on or before the end. Large gaps are rejected. Monthly averages approximate
+execution prices. XIRR uses actual/365 cash-flow timing.
+
+```bash
+uv run market-lens simulate nifty50 2000-01-03 2026-12-11 --initial 100000 --monthly 10000
+```
