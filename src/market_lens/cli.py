@@ -246,3 +246,15 @@ def simulate(
     except (ValueError, TypeError, OSError) as error:
         fail(str(error))
     typer.echo(json.dumps(simulation.summary, indent=2))
+
+
+@app.command()
+def serve(data_dir: DataDir = DEFAULT_DATA, registry: RegistryFile = None):
+    """Expose cached research through a read-only stdio MCP server."""
+    from .mcp_server import create_server
+
+    try:
+        server = create_server(data_dir.resolve(), registry)
+    except (ValueError, TypeError, OSError) as error:
+        fail(str(error))
+    server.run(transport="stdio")

@@ -4,17 +4,8 @@ import plotly.express as px
 import streamlit as st
 
 from .charts import contribution_chart, correlation_chart
-from .comparisons import monthly_panel, rotation
-
-
-def common_panel(result, config):
-    currencies = {
-        history.source.currency for key, history in result.histories.items() if key in config.assets
-    }
-    if config.currency == "native" and len(currencies) > 1:
-        raise ValueError("Select INR or USD to compare these assets in a common currency")
-    frequencies = {key: result.histories[key].source.frequency for key in config.assets}
-    return monthly_panel(result.prices, frequencies)
+from .comparisons import comparison_panel as common_panel
+from .comparisons import rotation
 
 
 def show_rotation(result, config):

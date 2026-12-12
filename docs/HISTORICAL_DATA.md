@@ -49,18 +49,22 @@ The [FRED catalogue](https://fred.stlouisfed.org/) and
 supply the configured macro, currency and commodity data. Coverage above describes the
 actual local downloads, with silver, crude oil and arbitrary stocks identified separately.
 
-## India CPI follow-up
+## Current India CPI integration
 
-The primary source for extending recent India inflation coverage is
-[MoSPI eSankhyiki](https://esankhyiki.mospi.gov.in/macroindicators?product=cpi&tab=api).
-Its current documentation describes a paginated `/api/cpi/getCPIData` endpoint, guest access,
-and separate 2010-, 2012- and 2024-base series. Download and base-linking validation is still
-required before using it in Market Lens.
+[MoSPI eSankhyiki](https://esankhyiki.mospi.gov.in/macroindicators?product=cpi&tab=api)
+now supplies explicit 2012- and 2024-base national Combined CPI assets. The adapter fetches all
+pages from the public endpoint and validates the base, sector, aggregate and page counts.
+
+Verified 2012-base Current coverage runs from January 2013 through December 2025, with
+156 observations. The 2024-base series includes official back data from January 2013 through
+October 2026, with 166 observations. The existing OECD series remains available. The analysis
+configuration and dashboard let the user explicitly select an inflation asset. Different bases
+remain separate and the source is included in exported provenance.
 
 The [IMF CPI dataset](https://data.imf.org/Datasets/CPI) is another candidate for
 national monthly indices. The [World Bank inflation database](https://www.worldbank.org/en/brief/2025/05/04/inflation-database)
-offers downloadable monthly data with less frequent updates. These candidates have been
-identified from their documentation. Their contents have not been integrated into the app.
+offers downloadable monthly data with less frequent updates. These additional candidates are documented for future source comparison. Their contents have
+not been integrated into the app.
 
 A new CPI series must retain its source and base definition. Extending the existing long
 series requires an overlapping period and an explicit linking method, with checks for

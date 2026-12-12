@@ -21,8 +21,11 @@ averages. The chart engine supports line, bar, histogram, box, heatmap, normaliz
 drawdowns. The CLI and dashboard export reproducible settings and provider provenance including
 FX and CPI dependencies. The README records the verified coverage and source access limitations.
 
-Advanced chart types, valuation conditioning, rotation analytics, cash-flow and portfolio
-backtesting, statistical cycle models and MCP remain in the roadmap.
+Subsequent milestones implemented current official India CPI downloads, provider diagnostics,
+rotation, cash-flow simulation, monthly portfolios, point-in-time valuation conditioning,
+additional distribution charts, exploratory cycle diagnostics and a read-only MCP server.
+Hosted CI still requires workflow-authorized GitHub authentication. Statistical change-point
+models and Hidden Markov Models remain optional research extensions.
 
 ## Tracked roadmap
 
@@ -36,3 +39,11 @@ backtesting, statistical cycle models and MCP remain in the roadmap.
 - [#8 Add exploratory long-term cycle diagnostics](https://github.com/mayank93/market-lens/issues/8)
 - [#9 Expose cached Market Lens research through a read-only MCP server](https://github.com/mayank93/market-lens/issues/9)
 - [#10 Enable hosted GitHub Actions checks with workflow-authorized authentication](https://github.com/mayank93/market-lens/issues/10)
+
+
+## Issue queue status
+
+Issues #1 through #9 and the requested one-click downloads in #11 have implementations,
+regression tests and individual commits. The Deploy control was removed in a separate commit.
+Issue #10 depends on granting the GitHub CLI workflow permission before hosted checks can
+be published. Local tests continue before each milestone push.

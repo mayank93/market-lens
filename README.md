@@ -161,9 +161,8 @@ the GitHub noreply email address.
 
 ## Roadmap
 
-See [PLAN.md](PLAN.md) and [ARCHITECTURE.md](ARCHITECTURE.md). Further work includes
-valuation conditioning, cross-asset rotation, portfolio and SIP simulations, advanced
-cycle models and MCP integration.
+See [PLAN.md](PLAN.md) and [ARCHITECTURE.md](ARCHITECTURE.md). The tracked issues record implemented milestones and remaining permission-dependent CI work.
+Advanced statistical cycle models remain optional research extensions.
 
 Refreshes preserve existing date coverage, including during full reconciliation. Routine sync
 protects imported history and reports how to request a full replacement. Corrupt caches produce
@@ -239,3 +238,32 @@ spectrum and six-month expansion/contraction segments. It requires consecutive m
 and reports sample coverage. Overlapping windows create persistence, so spectral peaks remain
 retrospective diagnostics. Hidden Markov models and statistical change-point models are optional
 future research extensions.
+
+## Read-only MCP interface
+
+The stdio server exposes list_assets, get_asset_history, get_rolling_returns, compare_assets,
+simulate_investment and get_portfolio_performance. It reuses cached data and the same analytics.
+Tools return bounded tables with row counts and truncation flags. Downloads and imports remain
+available through the CLI and dashboard.
+
+```bash
+uv sync --locked
+uv run market-lens serve --data-dir /absolute/path/to/market-lens/data
+```
+
+Example configuration for a host supporting stdio MCP servers follows. Replace both paths
+with the local checkout paths.
+
+```json
+{
+  "mcpServers": {
+    "market-lens": {
+      "command": "/absolute/path/to/market-lens/.venv/bin/market-lens",
+      "args": ["serve", "--data-dir", "/absolute/path/to/market-lens/data"]
+    }
+  }
+}
+```
+
+Tool tests exercise protocol calls, argument limits, analysis, simulation and portfolio results.
+They also verify that calling tools leaves the cached files unchanged.

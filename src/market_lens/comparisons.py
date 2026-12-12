@@ -83,3 +83,13 @@ def rotation(panel: pd.DataFrame, window: int = 12) -> Rotation:
         pd.DataFrame(ratio, index=panel.index),
         leadership,
     )
+
+
+def comparison_panel(result, config):
+    currencies = {
+        history.source.currency for key, history in result.histories.items() if key in config.assets
+    }
+    if config.currency == "native" and len(currencies) > 1:
+        raise ValueError("Select INR or USD to compare these assets in a common currency")
+    frequencies = {key: result.histories[key].source.frequency for key in config.assets}
+    return monthly_panel(result.prices, frequencies)
