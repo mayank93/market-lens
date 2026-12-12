@@ -202,3 +202,44 @@ def test_cli_invalid_yaml_is_a_clean_input_error(tmp_path):
     result = CliRunner().invoke(app, ["analyze", "--config", str(path)])
     assert result.exit_code == 1
     assert "expected" in result.output
+
+
+@pytest.mark.parametrize("envelope", ["array", "legacy"])
+def test_nse_current_endpoint_and_response_contract(tmp_path, monkeypatch, envelope):
+    import json
+
+    import requests
+
+    from market_lens.providers import _nse
+
+    rows = [{"Date": "30 Jun 1999", "TotalReturnsIndex": "1256.38"}]
+    payload = rows if envelope == "array" else {"d": json.dumps(rows)}
+    response = requests.Response()
+    response.status_code = 200
+    response._content = json.dumps(payload).encode()
+    captured = []
+
+    def post(session, url, **kwargs):
+        captured.append((url, kwargs))
+        assert session.headers["X-Requested-With"] == "XMLHttpRequest"
+        return response
+
+    monkeypatch.setattr(requests.Session, "post", post)
+    asset = load_registry()["nifty50_tri"]
+    result = _nse(asset.sources[0], asset, None, tmp_path)
+    assert result.index[0].date() == date(1999, 6, 30)
+    assert result.iloc[0] == 1256.38
+    assert captured[0][0].endswith("/BackPage/getTotalReturnIndexString")
+    assert json.loads(captured[0][1]["json"]["cinfo"])["startDate"] == "30-Jun-1999"
+
+
+@pytest.mark.parametrize("body", [b"<html>home page</html>", b'{"error":"unavailable"}', b"[1,2]"])
+def test_nse_html_or_unexpected_payload_has_clear_error(body):
+    import requests
+
+    from market_lens.providers import decode_nse
+
+    response = requests.Response()
+    response._content = body
+    with pytest.raises(ValueError, match="NSE"):
+        decode_nse(response)

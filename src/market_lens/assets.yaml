@@ -11,7 +11,7 @@ assets:
     currency: INR
     frequency: daily
     basis: total
-    sources: [{provider: nse, symbol: NIFTY 50, start: '1995-11-03'}]
+    sources: [{provider: nse, symbol: NIFTY 50, start: '1999-06-30'}]
   - id: nasdaq_composite
     name: Nasdaq Composite
     currency: USD

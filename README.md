@@ -59,7 +59,8 @@ in the Data library and can change when providers revise their histories.
 
 | Asset | Successful provider | Observed first date |
 | --- | --- | --- |
-| Nifty 50 | Yahoo fallback | 2007-09-17 |
+| Nifty 50 | NSE Indices | 1995-11-03 |
+| Nifty 50 TRI | NSE Indices | 1999-06-30 |
 | Nasdaq Composite | FRED NASDAQCOM | 1971-02-05 |
 | Nasdaq 100 | FRED NASDAQ100 | 1986-01-02 |
 | S&P 500 | Yahoo | 1928-01-06 |
@@ -69,9 +70,9 @@ in the Data library and can change when providers revise their histories.
 | US CPI | FRED CPIAUCNS | 1913-01-31 |
 
 The [NSE Indices historical reports](https://www.niftyindices.com/reports/historical-data)
-publish price and total-return data. Automated NSE access failed during this validation,
-so earlier Nifty history and Nifty TRI can be supplied through their official CSV exports.
-Select the exact date and price column names during import.
+publish price and total-return data. The NSE adapter uses the current
+public `/BackPage/` endpoints. Official price and TRI downloads are working. CSV exports
+remain available for offline imports. Select the exact date and price column names during import.
 
 ```bash
 uv run market-lens import nifty50 /path/to/nifty.csv --date-column Date --price-column Close

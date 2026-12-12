@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import date, timedelta
+from datetime import date
 from io import BytesIO, StringIO
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -118,35 +118,54 @@ def _nse(source: Source, asset: Asset, start: date | None, _cache: Path) -> pd.S
     endpoint = (
         "getTotalReturnIndexString" if asset.basis == "total" else "getHistoricaldatatabletoString"
     )
-    today = date.today()
     start = start or date.fromisoformat(source.start or "1995-01-01")
-    frames = []
+    args = {
+        "name": source.symbol,
+        "indexName": source.symbol,
+        "startDate": start.strftime("%d-%b-%Y"),
+        "endDate": date.today().strftime("%d-%b-%Y"),
+    }
+    headers = {
+        "User-Agent": "Mozilla/5.0 (compatible; MarketLens/0.1)",
+        "Accept": "application/json",
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Requested-With": "XMLHttpRequest",
+        "Referer": NIFTY_REPORT,
+        "Origin": NIFTY_ORIGIN,
+    }
     with requests.Session() as session:
-        initial = session.get(NIFTY_REPORT, timeout=15)
-        initial.raise_for_status()
-        session.headers.update({"Referer": NIFTY_REPORT, "Origin": NIFTY_ORIGIN})
-        while start <= today:
-            end = min(start + timedelta(days=365 * 3), today)
-            args = {
-                "name": source.symbol,
-                "indexName": source.symbol,
-                "startDate": start.strftime("%d-%b-%Y"),
-                "endDate": end.strftime("%d-%b-%Y"),
-            }
-            response = session.post(
-                f"{NIFTY_ORIGIN}/Backpage.aspx/{endpoint}",
-                json={"cinfo": json.dumps(args)},
-                timeout=25,
-            )
-            response.raise_for_status()
-            data = response.json()["d"]
-            table = pd.DataFrame(json.loads(data) if isinstance(data, str) else data)
-            if not table.empty:
-                frames.append(table)
-            start = end + timedelta(days=1)
-    if not frames:
-        raise ValueError("NSE Indices returned no observations")
-    return parse_nse(pd.concat(frames, ignore_index=True), asset.basis, asset.frequency)
+        session.headers.update(headers)
+        response = session.post(
+            f"{NIFTY_ORIGIN}/BackPage/{endpoint}",
+            json={"cinfo": json.dumps(args)},
+            timeout=(10, 45),
+        )
+        response.raise_for_status()
+        rows = decode_nse(response)
+    if not rows:
+        raise ValueError("NSE Indices returned no observations for the requested dates")
+    prices = parse_nse(pd.DataFrame(rows), asset.basis, asset.frequency)
+    if prices.index[0].date() < start or prices.index[-1].date() > date.today():
+        raise ValueError("NSE returned observations outside the requested date range")
+    return prices
+
+
+def decode_nse(response: requests.Response) -> list[dict]:
+    """Support the current array response and older downloaded response envelopes."""
+    try:
+        data = response.json()
+        if isinstance(data, dict):
+            data = data["d"]
+        if isinstance(data, str):
+            data = json.loads(data)
+    except (ValueError, KeyError) as error:
+        raise ValueError(
+            "NSE historical endpoint returned an unexpected response. "
+            "It may have redirected to an HTML page."
+        ) from error
+    if not isinstance(data, list) or not all(isinstance(row, dict) for row in data):
+        raise ValueError("Unexpected NSE historical response schema")
+    return data
 
 
 def parse_nse(table: pd.DataFrame, basis: str, frequency: str) -> pd.Series:
