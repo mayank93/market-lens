@@ -172,3 +172,50 @@ def show_portfolio(result, config):
         "month. Turnover is half the absolute traded value divided by portfolio value. "
         "Drawdowns use month-end observations. Costs and taxes are excluded."
     )
+
+
+def show_valuation(result, config):
+    from io import BytesIO
+
+    import pandas as pd
+
+    from .valuation import condition
+
+    st.subheader("Valuation-conditioned returns")
+    st.caption(
+        "Upload CSV columns date, available_date and value using ISO dates. Each observation "
+        "is matched only after its availability date. Observation age is included in the records."
+    )
+    asset = st.selectbox("Valuation asset", config.assets)
+    horizon = st.selectbox("Valuation horizon", config.horizons)
+    upload = st.file_uploader("Point-in-time valuation observations", type=["csv"])
+    if upload:
+        try:
+            sample = result.windows[
+                result.windows.asset.eq(asset) & result.windows.horizon.eq(horizon)
+            ]
+            matched, summary = condition(sample, pd.read_csv(BytesIO(upload.getvalue())))
+        except (ValueError, TypeError) as error:
+            st.error(str(error))
+            return
+        st.dataframe(summary, hide_index=True, width="stretch")
+        st.plotly_chart(
+            px.scatter(
+                matched,
+                x="indicator",
+                y="cagr",
+                color="quartile",
+                hover_data=["start", "end", "available_date", "observation_age_days"],
+            ),
+            width="stretch",
+        )
+        st.download_button(
+            "Conditioned windows CSV", matched.to_csv(index=False), "conditioned-windows.csv"
+        )
+        st.download_button(
+            "Valuation statistics CSV", summary.to_csv(index=False), "valuation-statistics.csv"
+        )
+        st.caption(
+            "Quartiles describe the matched historical sample. Repeated values can reduce the "
+            "number of distinct quartiles. Uploaded values require verified historical release dates."
+        )

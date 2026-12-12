@@ -215,3 +215,8 @@ The Portfolio tab supports validated asset weights, buy-and-hold and rebalancing
 or 12 months from the initial investment month. Calculations use completed month-end prices
 in a common currency. Exports include NAV, month-end drawdowns, turnover, allocations and
 asset gain contributions. Missing months are rejected. Trading costs and taxes are excluded.
+
+The Valuation tab imports CSV observations with date, available_date and value columns.
+It matches the latest eligible release to each investment start, ignores late revisions of
+older periods when a newer period is already available, and exports matched records and
+quartile statistics. The scatter chart includes release dates and observation ages.
