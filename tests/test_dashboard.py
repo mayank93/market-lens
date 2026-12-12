@@ -1,0 +1,55 @@
+from pathlib import Path
+
+import pandas as pd
+from streamlit.testing.v1 import AppTest
+
+from market_lens.analytics import rolling_returns
+from market_lens.charts import return_chart
+from market_lens.registry import load_registry
+from market_lens.storage import Cache
+
+
+def test_all_return_views_use_the_same_computed_data():
+    dates = pd.date_range("2000-01-01", "2015-01-01", freq="D")
+    prices = pd.Series(range(100, 100 + len(dates)), index=dates)
+    windows = rolling_returns(prices, "5y")
+    windows["asset"] = "example"
+    windows["horizon"] = "5y"
+    for view in ["Line", "Bar", "Histogram", "Box", "Heatmap"]:
+        assert return_chart(windows, view).data
+
+
+def test_dashboard_normal_entry_and_analysis(tmp_path, monkeypatch):
+    monkeypatch.setenv("MARKET_LENS_DATA_DIR", str(tmp_path))
+    registry = load_registry()
+    cache = Cache(tmp_path)
+    daily = pd.date_range("2000-01-01", "2020-12-31", freq="B")
+    monthly = pd.date_range("2000-01-31", "2020-12-31", freq="ME")
+    for key in ["nifty50", "nasdaq_composite", "usdinr"]:
+        cache.import_prices(registry[key], pd.Series(range(100, 100 + len(daily)), index=daily))
+    cache.import_prices(registry["gold"], pd.Series(range(100, 100 + len(monthly)), index=monthly))
+    app = AppTest.from_file(
+        str(Path(__file__).parents[1] / "src" / "market_lens" / "dashboard.py")
+    ).run(timeout=30)
+    assert not app.exception
+    next(button for button in app.button if button.label == "Run analysis").click().run(timeout=30)
+    assert not app.exception
+    assert len(app.metric) == 3
+    next(box for box in app.selectbox if box.label == "Chart view").set_value("Heatmap").run(
+        timeout=30
+    )
+    assert not app.exception
+
+
+def test_dashboard_launcher_uses_local_headless_server(monkeypatch):
+    from typer.testing import CliRunner
+
+    from market_lens.cli import app
+
+    commands = []
+    monkeypatch.setattr("subprocess.call", lambda command, **kwargs: commands.append(command) or 0)
+    result = CliRunner().invoke(app, ["dashboard", "--port", "8600"])
+    assert result.exit_code == 0
+    assert "--server.headless=true" in commands[0]
+    assert "--server.address=127.0.0.1" in commands[0]
+    assert "--server.port=8600" in commands[0]

@@ -40,13 +40,17 @@ def analyze(config: Analysis, registry: dict[str, Asset], cache: Cache) -> Resul
             if fx_history is None:
                 raise ValueError("Download usdinr before converting currencies")
             fx = fx_history.prices
+            histories["usdinr"] = fx_history
         cpi = None
         if config.real:
             cpi_history = cache.read(registry[f"cpi_{target.lower()}"])
             if cpi_history is None:
                 raise ValueError(f"Download cpi_{target.lower()} before adjusting for inflation")
             cpi = cpi_history.prices
+            histories[f"cpi_{target.lower()}"] = cpi_history
         converted = transform(history.prices, asset.currency, target, fx, cpi)
+        if not converted.notna().any():
+            raise ValueError(f"{asset.name}: no usable FX or CPI coverage for this history")
         prices[asset_id] = converted
         if converted.isna().any():
             warnings.append(f"{asset.name}: missing FX or CPI coverage excludes affected windows.")

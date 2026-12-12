@@ -1,3 +1,162 @@
 # Market Lens
 
-Market Lens is a local Python tool for comparing historical investment outcomes across Indian and US indices, stocks, and commodities. See [PLAN.md](PLAN.md) and [ARCHITECTURE.md](ARCHITECTURE.md) for the implementation scope and data policies.
+A local historical market research tool for Indian and US markets, stocks and commodities.
+Compare every completed investment window, vary holding periods and entry or exit averaging,
+and inspect the records behind each statistic.
+
+## Run
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands
+from the repository directory.
+
+```bash
+uv sync --locked
+uv run market-lens sync
+uv run market-lens dashboard
+```
+
+Open http://127.0.0.1:8501. The initial sync downloads Nifty 50, Nasdaq Composite,
+Nasdaq 100, S&P 500, gold and USD/INR. Download CPI from the Data library for inflation
+adjustment. Downloads are cached under `data/`. Research works offline after download.
+
+## Research features
+
+- Arbitrary calendar horizons such as 6m, 5y, 10y and 20y.
+- Independent entry and exit prices using closing prices or trailing mean, median or geometric averages.
+- Calendar rolling steps independent of horizon and averaging period.
+- Native, INR and USD returns, optional inflation adjustment, and explicit total-return companions.
+- Common investment dates or full available history for each asset.
+- Line, bar, histogram, box and holding-period heatmap views.
+- Statistics, deterministic historical insights, underlying window inspection and CSV export.
+- Normalized prices, logarithmic price scale, drawdowns, recovery episodes and two regime methods.
+- Plotly zoom, pan, PNG download and standalone interactive HTML export.
+- YAML settings and provenance export, local CSV/XLSX import and configurable asset registry.
+
+## CLI
+
+```bash
+uv run market-lens catalog
+uv run market-lens sync --assets nasdaq_composite,gold,usdinr
+uv run market-lens sync --all
+uv run market-lens sync --incremental
+uv run market-lens sync --full
+uv run market-lens analyze --assets nifty50,nasdaq_composite,gold --windows 5y,10y
+uv run market-lens analyze --assets sp500 --currency USD --method close
+uv run market-lens analyze --config exports/analysis.yaml --output exports/repeated
+uv run market-lens sync --assets cpi_inr,cpi_usd
+uv run market-lens analyze --real
+```
+
+Use `--data-dir` or `MARKET_LENS_DATA_DIR` to choose cache storage. Generated exports
+include the investment windows, statistics, analysis settings and provider metadata.
+Retain the input cache with these exports to reproduce a historical data snapshot after
+provider revisions.
+
+## Data sources and observed coverage
+
+The following downloads were verified on December 12, 2026. Actual availability is displayed
+in the Data library and can change when providers revise their histories.
+
+| Asset | Successful provider | Observed first date |
+| --- | --- | --- |
+| Nifty 50 | Yahoo fallback | 2007-09-17 |
+| Nasdaq Composite | FRED NASDAQCOM | 1971-02-05 |
+| Nasdaq 100 | FRED NASDAQ100 | 1986-01-02 |
+| S&P 500 | Yahoo | 1928-01-06 |
+| Gold | World Bank Pink Sheet | 1960-01-31 |
+| USD/INR | FRED DEXINUS | 1973-01-02 |
+| India CPI | FRED INDCPIALLMINMEI | 1957-01-31 |
+| US CPI | FRED CPIAUCNS | 1913-01-31 |
+
+The [NSE Indices historical reports](https://www.niftyindices.com/reports/historical-data)
+publish price and total-return data. Automated NSE access failed during this validation,
+so earlier Nifty history and Nifty TRI can be supplied through their official CSV exports.
+Select the exact date and price column names during import.
+
+```bash
+uv run market-lens import nifty50 /path/to/nifty.csv --date-column Date --price-column Close
+uv run market-lens import nifty50_tri /path/to/tri.csv --date-column Date --price-column "Total Returns Index"
+```
+
+Import replaces the selected asset's local cache. Import files stay local.
+The configured India CPI series ends in March 2025. Real-return windows end within the
+available CPI coverage. Historical data uses provider revisions and CPI month-end labels.
+
+[Yahoo downloads](https://ranaroussi.github.io/yfinance/reference/api/yfinance.download.html)
+supply maximum available history. [FRED](https://fred.stlouisfed.org/) supplies public CSV
+downloads without an API key. [World Bank commodity data](https://www.worldbank.org/en/research/commodity-markets)
+supplies monthly gold, silver and crude oil. Yahoo access through yfinance is unofficial.
+Review each source's usage terms before redistributing downloaded data.
+
+## Add an asset
+
+Create `assets.local.yaml`, which Git ignores. The custom file extends the packaged registry.
+
+```yaml
+assets:
+  - id: microsoft
+    name: Microsoft
+    currency: USD
+    frequency: daily
+    basis: adjusted
+    sources:
+      - provider: yahoo
+        symbol: MSFT
+```
+
+```bash
+uv run market-lens sync --registry assets.local.yaml --assets microsoft
+uv run market-lens dashboard --registry assets.local.yaml
+```
+
+Supported providers are `yahoo`, `fred`, `world_bank` and `nse`.
+For imported assets, use an empty `sources` list. Supported frequencies are daily and monthly.
+Monthly series require monthly or longer averaging and rolling steps. A companion asset
+with `basis: total` or `basis: adjusted` can be referenced by `total_return_id`.
+
+## Calculation policies
+
+CAGR uses actual elapsed days divided by 365.2425. Calendar anchors resolve backward
+with at most seven days of staleness for daily series and 35 days for monthly series.
+Monthly and yearly steps use month-end anchors. Daily and weekly steps advance calendar
+days and can resolve multiple anchors to the same trading day.
+
+Averages use observations strictly after the trailing lower bound through the anchor.
+Incomplete averages and investment windows are excluded. Large observation gaps exclude
+affected windows. FX uses previous observations within seven days. Inflation adjustment
+uses revised monthly CPI as an ex-post purchasing-power measure, with coverage bounded
+by the last available CPI month. Corporate-action conventions remain provider-specific.
+
+Overlapping windows are statistically dependent. Smoothed price returns are distinct
+from cash-flow investment simulations. Regime methods describe historical threshold
+crossings or 50/200-calendar-day moving averages. Stock histories carry survivorship bias.
+Costs and taxes are excluded. The Methodology tab explains the same policies in the app.
+
+## Development and verification
+
+```bash
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked pytest -q
+```
+
+Tests cover provider parsing, validation, atomic cache behavior, failed refresh preservation,
+provider changes, calendar CAGR, averaging, missing data, FX, inflation, common-date comparison,
+drawdowns, settings round trips, chart views and a Streamlit analysis through the normal UI.
+
+A GitHub Actions template is in `docs/github-actions.yml`. GitHub rejected publishing it
+under `.github/workflows/` because the connected OAuth token lacks workflow scope.
+Move it to that directory with an appropriately authorized GitHub login to enable hosted checks.
+
+## Security
+
+Runtime data, exports, environment files, local asset registries, key files and Streamlit
+secrets are ignored by Git. The application uses public data access and requires no API key.
+All milestone commits are scanned with Gitleaks before publication. Commit authors use
+the GitHub noreply email address.
+
+## Roadmap
+
+See [PLAN.md](PLAN.md) and [ARCHITECTURE.md](ARCHITECTURE.md). Further work includes
+valuation conditioning, cross-asset rotation, portfolio and SIP simulations, advanced
+cycle models and MCP integration.

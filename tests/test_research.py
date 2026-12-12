@@ -25,3 +25,65 @@ def test_common_calendar_and_reproducible_settings(tmp_path):
         analyze(replace(settings, total_return=True, assets=("gold",)), registry, cache)
     with pytest.raises(ValueError, match="usdinr"):
         analyze(replace(settings, currency="INR"), registry, cache)
+
+
+def test_cli_exports_replayable_settings_and_macro_provenance(tmp_path):
+    import json
+
+    from typer.testing import CliRunner
+
+    from market_lens.cli import app
+
+    catalog = load_registry()
+    data_dir = tmp_path / "data"
+    cache = Cache(data_dir)
+    dates = pd.date_range("2000-01-01", "2015-12-31", freq="B")
+    for key in ["nasdaq100", "usdinr"]:
+        cache.import_prices(catalog[key], pd.Series(range(100, 100 + len(dates)), index=dates))
+    output = tmp_path / "exports"
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "analyze",
+            "--assets",
+            "nasdaq100",
+            "--windows",
+            "5y",
+            "--data-dir",
+            str(data_dir),
+            "--output",
+            str(output),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    provenance = json.loads((output / "provenance.json").read_text())
+    assert set(provenance) == {"nasdaq100", "usdinr"}
+    initial = pd.read_csv(output / "windows.csv")
+    repeated = tmp_path / "repeated"
+    replay = runner.invoke(
+        app,
+        [
+            "analyze",
+            "--config",
+            str(output / "analysis.yaml"),
+            "--data-dir",
+            str(data_dir),
+            "--output",
+            str(repeated),
+        ],
+    )
+    assert replay.exit_code == 0, replay.output
+    pd.testing.assert_frame_equal(initial, pd.read_csv(repeated / "windows.csv"))
+
+
+def test_no_overlapping_fx_coverage_gives_actionable_error(tmp_path):
+    catalog = load_registry()
+    cache = Cache(tmp_path)
+    dates = pd.date_range("2000-01-01", periods=10, freq="B")
+    cache.import_prices(catalog["nasdaq100"], pd.Series(100.0, index=dates))
+    cache.import_prices(
+        catalog["usdinr"], pd.Series(50.0, index=pd.date_range("2010-01-01", periods=10, freq="B"))
+    )
+    with pytest.raises(ValueError, match="no usable FX"):
+        analyze(Analysis(assets=("nasdaq100",)), catalog, cache)

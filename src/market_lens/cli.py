@@ -185,6 +185,7 @@ def dashboard(
                 "run",
                 str(files("market_lens").joinpath("dashboard.py")),
                 "--server.address=127.0.0.1",
+                "--server.headless=true",
                 f"--server.port={port}",
                 "--browser.gatherUsageStats=false",
             ],
