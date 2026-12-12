@@ -113,3 +113,62 @@ def show_simulation(result, config):
         "for monthly data. XIRR uses actual/365. Monthly observations approximate execution prices. "
         "Costs and taxes are excluded."
     )
+
+
+def show_portfolio(result, config):
+    import pandas as pd
+
+    from .portfolio import backtest
+
+    st.subheader("Monthly portfolio backtest")
+    if config.real:
+        st.info("Run a nominal analysis to backtest portfolio capital.")
+        return
+    weights = {}
+    for asset in config.assets:
+        weights[asset] = st.number_input(
+            f"{asset} weight",
+            min_value=0.0,
+            max_value=1.0,
+            value=1 / len(config.assets),
+            step=0.05,
+        )
+    initial = st.number_input("Portfolio capital", min_value=1.0, value=100000.0)
+    interval = st.selectbox(
+        "Rebalance every",
+        [0, 1, 3, 12],
+        format_func=lambda n: f"{n} months" if n else "Buy and hold",
+    )
+    if st.button("Backtest portfolio"):
+        try:
+            research = backtest(common_panel(result, config), weights, initial, interval)
+        except ValueError as error:
+            st.error(str(error))
+            return
+        st.plotly_chart(px.line(research.values[["nav"]]), width="stretch")
+        st.plotly_chart(
+            px.area(
+                research.allocations,
+                x="date",
+                y="weight",
+                color="asset",
+            ),
+            width="stretch",
+        )
+        st.dataframe(research.values, width="stretch")
+        gains = research.contributions.groupby("asset").gain.sum()
+        st.dataframe(pd.DataFrame({"gain_contribution": gains}), width="stretch")
+        st.download_button("Portfolio values CSV", research.values.to_csv(), "portfolio-values.csv")
+        st.download_button(
+            "Allocations CSV", research.allocations.to_csv(index=False), "allocations.csv"
+        )
+        st.download_button(
+            "Contributions CSV",
+            research.contributions.to_csv(index=False),
+            "portfolio-contributions.csv",
+        )
+    st.caption(
+        "Uses completed month-end prices. Rebalancing intervals start at the first investment "
+        "month. Turnover is half the absolute traded value divided by portfolio value. "
+        "Drawdowns use month-end observations. Costs and taxes are excluded."
+    )

@@ -14,7 +14,7 @@ from market_lens.charts import price_chart, return_chart
 from market_lens.providers import import_history
 from market_lens.registry import CORE, load_registry
 from market_lens.research import analyze, insights
-from market_lens.research_views import show_rotation, show_simulation
+from market_lens.research_views import show_portfolio, show_rotation, show_simulation
 from market_lens.storage import Cache
 
 st.set_page_config(page_title="Market Lens", page_icon="📈", layout="wide")
@@ -110,8 +110,8 @@ with st.sidebar:
             st.error(str(error))
     st.caption("Charts show the most recently run analysis.")
 
-research_tab, rotation_tab, simulation_tab, data_tab, methodology_tab = st.tabs(
-    ["Research", "Rotation", "Simulation", "Data library", "Methodology"]
+research_tab, rotation_tab, simulation_tab, portfolio_tab, data_tab, methodology_tab = st.tabs(
+    ["Research", "Rotation", "Simulation", "Portfolio", "Data library", "Methodology"]
 )
 with data_tab:
     st.subheader("Historical data library")
@@ -340,3 +340,10 @@ with simulation_tab:
         show_simulation(st.session_state.result, st.session_state.config)
     else:
         st.info("Run an analysis to select historical investment prices.")
+
+
+with portfolio_tab:
+    if "result" in st.session_state:
+        show_portfolio(st.session_state.result, st.session_state.config)
+    else:
+        st.info("Run an analysis to select portfolio assets.")

@@ -210,3 +210,8 @@ execution prices. XIRR uses actual/365 cash-flow timing.
 ```bash
 uv run market-lens simulate nifty50 2000-01-03 2026-12-11 --initial 100000 --monthly 10000
 ```
+
+The Portfolio tab supports validated asset weights, buy-and-hold and rebalancing every 1, 3
+or 12 months from the initial investment month. Calculations use completed month-end prices
+in a common currency. Exports include NAV, month-end drawdowns, turnover, allocations and
+asset gain contributions. Missing months are rejected. Trading costs and taxes are excluded.
