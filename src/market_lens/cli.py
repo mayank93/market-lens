@@ -101,3 +101,93 @@ def catalog(data_dir: DataDir = DEFAULT_DATA, registry: RegistryFile = None) -> 
         history = cache.read(asset)
         details = coverage(history) if history else "no local history"
         typer.echo(f"{asset.id:<20} {asset.name} · {asset.currency} · {asset.basis} · {details}")
+
+
+@app.command()
+def analyze(
+    assets: str = "nifty50,nasdaq_composite,gold",
+    windows: str = "5y,10y",
+    step: str = "1m",
+    currency: str = "INR",
+    entry_period: str = "1m",
+    exit_period: str = "1m",
+    method: str = "mean",
+    real: bool = False,
+    total_return: bool = False,
+    common_period: bool = True,
+    config: Annotated[Path | None, typer.Option(exists=True)] = None,
+    output: Path = Path("exports"),
+    data_dir: DataDir = DEFAULT_DATA,
+    registry: RegistryFile = None,
+) -> None:
+    """Export rolling windows, statistics, provenance and reproducible settings."""
+    import json
+    from dataclasses import asdict
+
+    import yaml
+
+    from .analytics import Analysis, Averaging
+    from .research import analyze as run_analysis
+
+    try:
+        settings = (
+            Analysis.from_dict(yaml.safe_load(config.read_text()))
+            if config
+            else Analysis(
+                assets=selected_ids(assets),
+                horizons=selected_ids(windows),
+                step=step,
+                currency=currency,
+                entry=Averaging(entry_period, method),
+                exit=Averaging(exit_period, method),
+                real=real,
+                total_return=total_return,
+                common_period=common_period,
+            )
+        )
+        result = run_analysis(settings, registry_for(registry), Cache(data_dir))
+        output.mkdir(parents=True, exist_ok=True)
+        result.windows.to_csv(output / "windows.csv", index=False)
+        result.summaries.to_csv(output / "statistics.csv", index=False)
+        (output / "analysis.yaml").write_text(yaml.safe_dump(settings.to_dict()))
+        (output / "provenance.json").write_text(
+            json.dumps(
+                {key: asdict(value.source) for key, value in result.histories.items()}, indent=2
+            )
+        )
+    except (ValueError, TypeError, OSError) as error:
+        fail(str(error))
+    typer.echo(result.summaries.to_string(index=False))
+    typer.echo(f"Saved results to {output}")
+
+
+@app.command()
+def dashboard(
+    port: int = 8501,
+    data_dir: DataDir = DEFAULT_DATA,
+    registry: RegistryFile = None,
+) -> None:
+    """Launch the local Streamlit research dashboard."""
+    import os
+    import subprocess
+    import sys
+    from importlib.resources import files
+
+    environment = dict(os.environ, MARKET_LENS_DATA_DIR=str(data_dir.resolve()))
+    if registry:
+        environment["MARKET_LENS_REGISTRY"] = str(registry.resolve())
+    raise typer.Exit(
+        subprocess.call(
+            [
+                sys.executable,
+                "-m",
+                "streamlit",
+                "run",
+                str(files("market_lens").joinpath("dashboard.py")),
+                "--server.address=127.0.0.1",
+                f"--server.port={port}",
+                "--browser.gatherUsageStats=false",
+            ],
+            env=environment,
+        )
+    )

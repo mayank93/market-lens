@@ -1,0 +1,90 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from market_lens.analytics import (
+    Analysis,
+    Averaging,
+    drawdown_episodes,
+    regimes,
+    rolling_returns,
+    statistics,
+    transform,
+)
+
+
+def growth():
+    dates = pd.date_range("2000-01-01", "2020-12-31", freq="D")
+    return pd.Series(100 * 1.1 ** ((dates - dates[0]).days / 365.2425), index=dates)
+
+
+def test_calendar_windows_match_known_growth():
+    results = rolling_returns(
+        growth(), "10y", entry=Averaging(method="close"), exit=Averaging(method="close")
+    )
+    assert len(results) > 100
+    assert np.allclose(results.cagr, 0.1)
+    assert results.end.max() <= growth().index[-1]
+    assert statistics(results)["positive"] == 1
+
+
+def test_independent_averaging_changes_returns():
+    prices = growth()
+    baseline = rolling_returns(prices, "5y")
+    result = rolling_returns(prices, "5y", entry=Averaging("1y"), exit=Averaging("1m"))
+    assert result.cagr.median() > baseline.cagr.median()
+
+
+def test_missing_interior_observations_exclude_windows():
+    prices = growth()
+    prices.loc["2007-01-01":"2008-01-01"] = np.nan
+    windows = rolling_returns(prices, "10y")
+    assert not windows.empty
+    assert (windows.start > pd.Timestamp("2008-01-01")).all()
+
+
+def test_missing_dates_are_detected():
+    prices = growth().drop(growth().loc["2007":"2008"].index)
+    windows = rolling_returns(prices, "10y")
+    assert not windows.empty
+    assert (windows.start > pd.Timestamp("2008-12-31")).all()
+
+
+def test_monthly_frequency_rejects_daily_steps_and_averages():
+    prices = growth().resample("ME").last()
+    with pytest.raises(ValueError, match="rolling step"):
+        rolling_returns(prices, "1y", step="1d", frequency="monthly")
+    with pytest.raises(ValueError, match="averaging"):
+        rolling_returns(prices, "1y", entry=Averaging("1w"), frequency="monthly")
+    assert not rolling_returns(prices, "1y", frequency="monthly").empty
+
+
+def test_currency_and_inflation_use_past_observations():
+    prices = pd.Series(
+        [100.0, 110.0, 120.0], index=pd.to_datetime(["2000-01-01", "2000-01-02", "2000-01-03"])
+    )
+    fx = pd.Series([50.0, 60.0], index=pd.to_datetime(["2000-01-01", "2000-01-03"]))
+    result = transform(prices, "USD", "INR", fx)
+    assert result.tolist() == [5000, 5500, 7200]
+    assert np.allclose(transform(result, "INR", "USD", fx), prices)
+    cpi = pd.Series([100.0, 110.0], index=pd.to_datetime(["2000-01-01", "2000-01-02"]))
+    real = transform(prices, "USD", "USD", cpi=cpi)
+    assert real.iloc[1] == pytest.approx(100)
+    assert np.isnan(real.iloc[2])
+
+
+def test_drawdown_recovery_and_unrecovered_episode():
+    prices = pd.Series([100, 80, 90, 100, 95, 70], index=pd.date_range("2000-01-01", periods=6))
+    episodes = drawdown_episodes(prices)
+    assert len(episodes) == 2
+    assert episodes.iloc[0].drawdown == pytest.approx(-0.2)
+    assert episodes.iloc[0].underwater_days == 3
+    assert pd.isna(episodes.iloc[1].recovery)
+    assert "Bear" in set(regimes(prices).regime)
+
+
+def test_settings_round_trip_and_validation():
+    settings = Analysis(horizons=("6m", "10y"), entry=Averaging("1y", "median"))
+    assert Analysis.from_dict(settings.to_dict()) == settings
+    with pytest.raises(ValueError):
+        Analysis(horizons=("0y",))
