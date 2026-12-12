@@ -11,7 +11,7 @@ COLUMNS = ["anchor", "start", "end", "entry_price", "exit_price", "years", "tota
 
 
 def offset(value: str) -> pd.DateOffset:
-    match = DURATION.fullmatch(value)
+    match = DURATION.fullmatch(value) if isinstance(value, str) else None
     if not match:
         raise ValueError("Use a positive calendar duration such as 1d, 1w, 6m or 10y")
     count, unit = match.groups()
@@ -44,16 +44,28 @@ class Analysis:
     end: str | None = None
 
     def __post_init__(self):
-        if not self.assets or not self.horizons:
-            raise ValueError("Select at least one asset and horizon")
+        for name, items in (("assets", self.assets), ("horizons", self.horizons)):
+            if (
+                not isinstance(items, (tuple, list))
+                or not items
+                or not all(isinstance(item, str) and item.strip() for item in items)
+                or len(items) != len(set(items))
+            ):
+                raise ValueError(f"{name} must be a nonempty list of unique strings")
+        if not isinstance(self.entry, Averaging) or not isinstance(self.exit, Averaging):
+            raise ValueError("Entry and exit settings must be averaging configurations")
+        for name in ("real", "total_return", "common_period"):
+            if type(getattr(self, name)) is not bool:
+                raise ValueError(f"{name} must be true or false")
         for duration in (*self.horizons, self.step):
             offset(duration)
         if self.currency not in {"INR", "USD", "native"}:
             raise ValueError("Currency must be INR, USD or native")
-        if self.start:
-            pd.Timestamp(self.start)
-        if self.end:
-            pd.Timestamp(self.end)
+        for value in (self.start, self.end):
+            if value is not None:
+                if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+                    raise ValueError("Dates must use YYYY-MM-DD")
+                pd.Timestamp(value)
         if self.start and self.end and pd.Timestamp(self.start) > pd.Timestamp(self.end):
             raise ValueError("Start date must precede end date")
 
@@ -67,20 +79,26 @@ class Analysis:
         settings = dict(value)
         for key in ("assets", "horizons"):
             if key in settings:
+                if not isinstance(settings[key], (list, tuple)):
+                    raise ValueError(f"{key} must be a list")
                 settings[key] = tuple(settings[key])
         for key in ("entry", "exit"):
             if key in settings:
+                if not isinstance(settings[key], dict):
+                    raise ValueError(f"{key} must be a mapping")
                 settings[key] = Averaging(**settings[key])
         return cls(**settings)
 
 
-def check_prices(prices: pd.Series):
+def check_prices(prices: pd.Series, *, allow_missing: bool = False):
     if (
         prices.empty
         or not isinstance(prices.index, pd.DatetimeIndex)
+        or prices.index.hasnans
+        or prices.index.tz is not None
         or not prices.index.is_monotonic_increasing
         or not prices.index.is_unique
-        or not np.isfinite(prices).all()
+        or not np.isfinite(prices.dropna() if allow_missing else prices).all()
         or prices.le(0).any()
     ):
         raise ValueError("Prices must be positive, finite and sorted on unique dates")
@@ -100,6 +118,8 @@ def transform(
     cpi: pd.Series | None = None,
 ) -> pd.Series:
     check_prices(prices)
+    if source_currency not in {"INR", "USD"} or target_currency not in {"INR", "USD", "native"}:
+        raise ValueError("Unsupported currency")
     converted = prices.copy()
     if target_currency != "native" and source_currency != target_currency:
         if fx is None:
@@ -155,8 +175,7 @@ def rolling_returns(
     start: str | None = None,
     end: str | None = None,
 ) -> pd.DataFrame:
-    if prices.empty:
-        return pd.DataFrame(columns=COLUMNS)
+    check_prices(prices, allow_missing=True)
     duration, stride = offset(horizon), offset(step)
     if frequency == "monthly" and step[-1] in "dw":
         raise ValueError("Monthly data requires a monthly or longer rolling step")
@@ -282,9 +301,9 @@ def regimes(prices: pd.Series, threshold: float = 0.2, method: str = "drawdown")
         states = []
         for price in clean:
             peak, trough = max(peak, price), min(trough, price)
-            if state != "Bear" and price / peak - 1 <= -threshold:
+            if state != "Bear" and price <= peak * (1 - threshold):
                 state, trough = "Bear", price
-            elif state != "Bull" and price / trough - 1 >= threshold:
+            elif state != "Bull" and price >= trough * (1 + threshold):
                 state, peak = "Bull", price
             states.append(state)
         labels = pd.Series(states, index=clean.index)

@@ -34,7 +34,12 @@ class Asset:
     total_return_id: str | None = None
 
     def __post_init__(self) -> None:
-        if not ASSET_ID.fullmatch(self.id) or not self.name.strip():
+        if (
+            not isinstance(self.id, str)
+            or not ASSET_ID.fullmatch(self.id)
+            or not isinstance(self.name, str)
+            or not self.name.strip()
+        ):
             raise ValueError("Each asset needs a name and a safe lowercase identifier")
         if self.currency not in {"INR", "USD"}:
             raise ValueError(f"{self.id}: currency must be INR or USD")
@@ -50,16 +55,22 @@ def load_registry(custom: Path | None = None) -> dict[str, Asset]:
     if custom is not None:
         documents.append(custom)
     for document in documents:
-        rows = yaml.safe_load(document.read_text(encoding="utf-8"))
+        try:
+            rows = yaml.safe_load(document.read_text(encoding="utf-8"))
+        except yaml.YAMLError as error:
+            raise ValueError(f"Invalid YAML in asset registry {document.name}") from error
         if not isinstance(rows, dict) or not isinstance(rows.get("assets"), list):
             raise ValueError("The asset registry requires an assets list")
         seen = set()
         for row in rows["assets"]:
             if not isinstance(row, dict):
                 raise ValueError("Each registry entry must be a mapping")
+            sources = row.get("sources", [])
+            if not isinstance(sources, list) or not all(isinstance(s, dict) for s in sources):
+                raise ValueError("Asset sources must be a list of mappings")
             asset = Asset(
                 **{key: value for key, value in row.items() if key != "sources"},
-                sources=tuple(Source(**source) for source in row.get("sources", ())),
+                sources=tuple(Source(**source) for source in sources),
             )
             if asset.id in seen:
                 raise ValueError(f"Duplicate asset {asset.id}")

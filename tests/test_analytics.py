@@ -88,3 +88,32 @@ def test_settings_round_trip_and_validation():
     assert Analysis.from_dict(settings.to_dict()) == settings
     with pytest.raises(ValueError):
         Analysis(horizons=("0y",))
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"assets": "nifty50"},
+        {"assets": ["nifty50", "nifty50"]},
+        {"horizons": ["5y", "5y"]},
+        {"entry": None},
+        {"real": "false"},
+        {"start": "NaT"},
+        {"end": "01/02/2020"},
+    ],
+)
+def test_malformed_settings_are_rejected(config):
+    with pytest.raises((ValueError, TypeError)):
+        Analysis.from_dict(config)
+
+
+@pytest.mark.parametrize("values", [[100, 0], [100, -1], [100, np.inf]])
+def test_invalid_prices_cannot_produce_returns(values):
+    prices = pd.Series(values, index=pd.date_range("2000-01-01", periods=2))
+    with pytest.raises(ValueError, match="positive"):
+        rolling_returns(prices, "1d", step="1d")
+
+
+def test_exact_reversal_threshold_changes_regime():
+    prices = pd.Series([100, 80], index=pd.date_range("2000-01-01", periods=2))
+    assert regimes(prices, 0.2).iloc[-1].regime == "Bear"

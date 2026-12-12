@@ -103,7 +103,7 @@ def test_sources_are_not_spliced(tmp_path, monkeypatch):
 
     def fred(_source, _asset, start, _cache):
         seen.append(start)
-        return levels(["2019-01-01", "2020-01-01"], [100, 115])
+        return levels(["2019-01-01", "2020-01-02"], [100, 115])
 
     monkeypatch.setitem(FETCH, "fred", fred)
     assert list(cache.sync(asset).prices) == [100, 115]
@@ -127,3 +127,78 @@ def test_import_requires_expected_schema():
     asset = Asset("custom", "Custom", "USD", "daily", "price")
     with pytest.raises(ValueError, match="Expected columns"):
         import_history(b"when,closing\n2000-01-01,20\n", "series.csv", asset, "date", "price")
+
+
+def test_full_sync_cannot_truncate_existing_history(tmp_path, monkeypatch):
+    cache = Cache(tmp_path)
+    asset = load_registry()["nasdaq100"]
+    original = levels(["1990-01-01", "2020-01-02"], [100, 200])
+    cache.import_prices(asset, original)
+    for provider in ("fred", "yahoo"):
+        monkeypatch.setitem(
+            FETCH, provider, lambda *_: levels(["2000-01-01", "2020-01-02"], [100, 200])
+        )
+    with pytest.raises(ValueError, match="shorten"):
+        cache.sync(asset, full=True)
+    pd.testing.assert_series_equal(cache.read(asset).prices, original)
+
+
+def test_imported_history_survives_routine_sync(tmp_path, monkeypatch):
+    cache = Cache(tmp_path)
+    asset = load_registry()["nasdaq100"]
+    cache.import_prices(asset, levels(["1990-01-01"], [100]))
+    with pytest.raises(ValueError, match="imported history is protected"):
+        cache.sync(asset)
+
+
+def test_invalid_import_cannot_replace_good_cache(tmp_path):
+    cache = Cache(tmp_path)
+    asset = load_registry()["nasdaq100"]
+    original = levels(["1990-01-01"], [100])
+    cache.import_prices(asset, original)
+    with pytest.raises(ValueError, match="positive"):
+        cache.import_prices(asset, pd.Series([-100], index=original.index))
+    pd.testing.assert_series_equal(cache.read(asset).prices, original)
+
+
+def test_failed_atomic_replace_leaves_cache_unchanged(tmp_path, monkeypatch):
+    cache = Cache(tmp_path)
+    asset = load_registry()["nasdaq100"]
+    original = levels(["1990-01-01"], [100])
+    cache.import_prices(asset, original)
+
+    def fail(*_args):
+        raise OSError("simulated disk failure")
+
+    monkeypatch.setattr("market_lens.storage.os.replace", fail)
+    with pytest.raises(OSError, match="disk failure"):
+        cache.import_prices(asset, levels(["1990-01-01"], [200]))
+    pd.testing.assert_series_equal(cache.read(asset).prices, original)
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_corrupt_cache_has_recovery_message_and_full_sync_repairs(tmp_path, monkeypatch):
+    cache = Cache(tmp_path)
+    asset = load_registry()["nasdaq100"]
+    (tmp_path / "nasdaq100.parquet").write_bytes(b"broken parquet")
+    with pytest.raises(ValueError, match="sync --full"):
+        cache.read(asset)
+    monkeypatch.setitem(FETCH, "fred", lambda *_: levels(["1990-01-01"], [100]))
+    assert cache.sync(asset, full=True).prices.iloc[0] == 100
+
+
+def test_import_date_interpretation_is_independent_of_price_column_name():
+    asset = load_registry()["nifty50"]
+    raw = b"Date,price,Close\n02/01/2000,100,100\n"
+    a = import_history(raw, "input.csv", asset, "Date", "price")
+    b = import_history(raw, "input.csv", asset, "Date", "Close")
+    pd.testing.assert_series_equal(a, b)
+    assert a.index[0].date() == date(2000, 1, 2)
+
+
+def test_cli_invalid_yaml_is_a_clean_input_error(tmp_path):
+    path = tmp_path / "broken.yaml"
+    path.write_text("assets: [nifty50")
+    result = CliRunner().invoke(app, ["analyze", "--config", str(path)])
+    assert result.exit_code == 1
+    assert "expected" in result.output

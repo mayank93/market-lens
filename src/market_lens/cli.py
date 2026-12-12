@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+import yaml
 
 from .providers import import_history
 from .registry import CORE, Asset, load_registry
@@ -98,7 +99,11 @@ def catalog(data_dir: DataDir = DEFAULT_DATA, registry: RegistryFile = None) -> 
     """List configured assets and locally available history."""
     cache = Cache(data_dir)
     for asset in registry_for(registry).values():
-        history = cache.read(asset)
+        try:
+            history = cache.read(asset)
+        except ValueError as error:
+            typer.echo(str(error), err=True)
+            continue
         details = coverage(history) if history else "no local history"
         typer.echo(f"{asset.id:<20} {asset.name} · {asset.currency} · {asset.basis} · {details}")
 
@@ -123,8 +128,6 @@ def analyze(
     """Export rolling windows, statistics, provenance and reproducible settings."""
     import json
     from dataclasses import asdict
-
-    import yaml
 
     from .analytics import Analysis, Averaging
     from .research import analyze as run_analysis
@@ -155,7 +158,7 @@ def analyze(
                 {key: asdict(value.source) for key, value in result.histories.items()}, indent=2
             )
         )
-    except (ValueError, TypeError, OSError) as error:
+    except (ValueError, TypeError, OSError, yaml.YAMLError) as error:
         fail(str(error))
     typer.echo(result.summaries.to_string(index=False))
     typer.echo(f"Saved results to {output}")

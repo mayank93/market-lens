@@ -25,6 +25,8 @@ def analyze(config: Analysis, registry: dict[str, Asset], cache: Cache) -> Resul
         if asset_id not in registry:
             raise ValueError(f"Unknown asset {asset_id}")
         asset = registry[asset_id]
+        if asset.basis not in {"price", "total", "adjusted"}:
+            raise ValueError(f"{asset.name} is a reference series, select an investable asset")
         if config.total_return and asset.basis == "price":
             if not asset.total_return_id:
                 raise ValueError(f"{asset.name} has no configured total-return history")

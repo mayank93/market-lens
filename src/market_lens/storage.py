@@ -9,6 +9,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from .analytics import check_prices
 from .providers import FETCH, location
 from .registry import ASSET_ID, Asset, Source
 
@@ -48,12 +49,20 @@ class Cache:
         path = self._path(asset.id)
         if not path.is_file():
             return None
-        with duckdb.connect(config={"threads": 1}) as connection:
-            table = connection.execute(
-                "SELECT date, price, provenance FROM read_parquet(?) ORDER BY date",
-                [str(path)],
-            ).df()
-        source = Provenance(**json.loads(table["provenance"].iat[0]))
+        try:
+            with duckdb.connect(config={"threads": 1}) as connection:
+                table = connection.execute(
+                    "SELECT date, price, provenance FROM read_parquet(?) ORDER BY date",
+                    [str(path)],
+                ).df()
+            if table.empty or table["provenance"].nunique() != 1:
+                raise ValueError("Inconsistent or empty cache")
+            source = Provenance(**json.loads(table["provenance"].iat[0]))
+            check_prices(table.set_index("date")["price"])
+        except (duckdb.Error, ValueError, TypeError, KeyError, IndexError) as error:
+            raise ValueError(
+                f"{asset.id}: invalid local cache, re-import or use sync --full to repair"
+            ) from error
         if (source.currency, source.frequency, source.basis) != (
             asset.currency,
             asset.frequency,
@@ -68,6 +77,7 @@ class Cache:
         return History(table.set_index("date")["price"], source)
 
     def _write(self, asset: Asset, history: History) -> None:
+        check_prices(history.prices)
         path = self._path(asset.id)
         frame = history.prices.rename_axis("date").rename("price").reset_index()
         frame["provenance"] = json.dumps(asdict(history.source))
@@ -77,6 +87,8 @@ class Cache:
             with duckdb.connect(config={"threads": 1}) as connection:
                 connection.register("observations", frame)
                 connection.execute("COPY observations TO ? (FORMAT PARQUET)", [str(staged)])
+            with staged.open("rb") as content:
+                os.fsync(content.fileno())
             os.replace(staged, path)
         finally:
             staged.unlink(missing_ok=True)
@@ -98,25 +110,33 @@ class Cache:
         with self._lock(asset) as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             # A full refresh can recover a cache after deliberate registry changes.
-            previous = None if full else self.read(asset)
+            try:
+                previous = self.read(asset)
+            except ValueError:
+                if not full:
+                    raise
+                previous = None
+            if previous and previous.source.provider == "import" and not full:
+                raise ValueError(
+                    f"{asset.id}: imported history is protected. Use --full to replace it."
+                )
             errors = []
             for source in asset.sources:
-                start = _incremental_start(asset, source, previous)
+                start = None if full else _incremental_start(asset, source, previous)
                 try:
                     prices = FETCH[source.provider](source, asset, start, self.root)
+                    if not prices.empty:
+                        check_prices(prices)
                     if start and previous is not None:
                         prices = pd.concat([previous.prices, prices])
                         prices = prices[~prices.index.duplicated(keep="last")].sort_index()
                     if prices.empty:
                         raise ValueError("No observations")
-                    if (
-                        previous is not None
-                        and source != asset.sources[0]
-                        and prices.index[0] > previous.prices.index[0]
-                        and (source.provider, source.symbol)
-                        != (previous.source.provider, previous.source.symbol)
+                    if previous is not None and (
+                        prices.index[0] > previous.prices.index[0]
+                        or prices.index[-1] < previous.prices.index[-1]
                     ):
-                        raise ValueError("Fallback has shorter history than the current cache")
+                        raise ValueError("Downloaded history would shorten the current cache")
                 except Exception as error:
                     errors.append(f"{source.provider}: {error}")
                     continue

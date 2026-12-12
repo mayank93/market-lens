@@ -96,7 +96,7 @@ with st.sidebar:
             with st.spinner("Calculating historical windows"):
                 st.session_state.result = analyze(config, catalog, cache)
                 st.session_state.config = config
-        except (ValueError, TypeError, OSError) as error:
+        except (ValueError, TypeError, OSError, yaml.YAMLError) as error:
             st.error(str(error))
     st.caption("Charts show the most recently run analysis.")
 

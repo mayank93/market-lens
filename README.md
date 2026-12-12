@@ -160,3 +160,8 @@ the GitHub noreply email address.
 See [PLAN.md](PLAN.md) and [ARCHITECTURE.md](ARCHITECTURE.md). Further work includes
 valuation conditioning, cross-asset rotation, portfolio and SIP simulations, advanced
 cycle models and MCP integration.
+
+Refreshes preserve existing date coverage, including during full reconciliation. Routine sync
+protects imported history and reports how to request a full replacement. Corrupt caches produce
+a recovery message and can be rebuilt using a full sync. Imports and downloads validate positive,
+finite, uniquely dated prices before an atomic cache replacement.

@@ -19,6 +19,8 @@ MISSING = {"", ".", "..", "...", "…", "na", "n/a", "nan", "null", "—", "-"}
 
 
 def normalize(dates, values, frequency: str, *, date_format: str | None = None) -> pd.Series:
+    if frequency not in {"daily", "monthly"}:
+        raise ValueError("Unsupported observation frequency")
     dates = pd.Series(dates).reset_index(drop=True)
     values = pd.Series(values).reset_index(drop=True)
     if len(dates) != len(values):
@@ -175,7 +177,7 @@ def import_history(
         raise ValueError("Use a CSV or XLSX file")
     if not {date_column, price_column}.issubset(table.columns):
         raise ValueError(f"Expected columns {date_column!r} and {price_column!r}")
-    dates = pd.to_datetime(table[date_column], format="mixed", dayfirst=price_column != "price")
+    dates = pd.to_datetime(table[date_column], format="mixed", dayfirst=True)
     return normalize(dates, table[price_column], asset.frequency)
 
 
