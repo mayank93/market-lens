@@ -1,0 +1,129 @@
+from datetime import date
+from io import BytesIO
+
+import pandas as pd
+import pytest
+from typer.testing import CliRunner
+
+from market_lens.cli import app
+from market_lens.providers import import_history, normalize, parse_nse, parse_world_bank
+from market_lens.registry import Asset, load_registry
+from market_lens.storage import FETCH, Cache
+
+
+def levels(dates, prices):
+    return normalize(dates, prices, "daily")
+
+
+def test_registry_links_price_and_total_return_without_conflating_them():
+    assets = load_registry()
+    assert assets["nifty50"].total_return_id == "nifty50_tri"
+    assert assets["nifty50_tri"].basis == "total"
+    assert assets["gold"].frequency == "monthly"
+
+
+def test_custom_registry_merges_and_rejects_invalid_id(tmp_path):
+    registry = tmp_path / "assets.yaml"
+    registry.write_text(
+        "assets: [{id: custom, name: Custom, currency: INR, frequency: daily, basis: price}]"
+    )
+    assert "nifty50" in load_registry(registry)
+    assert load_registry(registry)["custom"].sources == ()
+    registry.write_text(registry.read_text().replace("id: custom", "id: ../custom"))
+    with pytest.raises(ValueError, match="identifier"):
+        load_registry(registry)
+
+
+def test_normalization_sorts_deduplicates_and_ignores_missing():
+    result = levels(["2020-01-04", "2020-01-02", "2020-01-03", "2020-01-02"], [22, 20, ".", 20])
+    assert list(result.index.day) == [2, 4]
+    assert result.tolist() == [20, 22]
+
+
+@pytest.mark.parametrize("prices", [[1, 2], [1, 0], [1, float("inf")]])
+def test_normalization_rejects_conflicting_or_invalid_prices(prices):
+    dates = ["2020-01-01"] * 2
+    with pytest.raises(ValueError):
+        levels(dates, prices)
+
+
+def test_world_bank_month_labels_and_missing_values():
+    workbook = BytesIO()
+    pd.DataFrame(
+        [["Monthly prices"], [None, "Gold"], [None, "USD"], ["2000M01", 280], ["2000M02", "…"]]
+    ).to_excel(workbook, sheet_name="Monthly Prices", index=False, header=False)
+    series = parse_world_bank(workbook.getvalue(), "Gold")
+    assert series.index[0].date() == date(2000, 1, 31)
+    assert series.tolist() == [280]
+
+
+def test_nse_basis_and_dmy_parsing():
+    table = pd.DataFrame({"HistoricalDate": ["02 Jan 2020"], "CLOSE": ["1,234.00"], "TRI": [1400]})
+    assert parse_nse(table, "price", "daily").iloc[0] == 1234
+    total = parse_nse(table, "total", "daily")
+    assert total.iloc[0] == 1400
+    assert total.index[0].date() == date(2020, 1, 2)
+
+
+def test_cache_incremental_overlap_and_failed_refresh_preserve_records(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_fred(_source, _asset, start, _cache):
+        calls.append(start)
+        if len(calls) == 1:
+            return levels(["2020-01-01", "2020-01-20"], [100, 110])
+        if len(calls) == 2:
+            return levels(["2020-01-20", "2020-01-21"], [111, 115])
+        raise ValueError("unavailable")
+
+    monkeypatch.setitem(FETCH, "fred", fake_fred)
+    monkeypatch.setitem(FETCH, "yahoo", fake_fred)
+    asset = load_registry()["nasdaq_composite"]
+    cache = Cache(tmp_path)
+    original = cache.sync(asset)
+    updated = cache.sync(asset)
+    assert calls == [None, date(2020, 1, 6)]
+    assert updated.source.reconciled_at == original.source.reconciled_at
+    assert list(updated.prices) == [100, 111, 115]
+    with pytest.raises(ValueError, match="unavailable"):
+        cache.sync(asset)
+    assert list(cache.read(asset).prices) == [100, 111, 115]
+
+
+def test_sources_are_not_spliced(tmp_path, monkeypatch):
+    def no_data(*_args):
+        raise ValueError("unavailable")
+
+    asset = load_registry()["nasdaq100"]
+    cache = Cache(tmp_path)
+    monkeypatch.setitem(FETCH, "fred", no_data)
+    monkeypatch.setitem(FETCH, "yahoo", lambda *_: levels(["2020-01-01", "2020-01-02"], [120, 125]))
+    assert cache.sync(asset).source.provider == "yahoo"
+    seen = []
+
+    def fred(_source, _asset, start, _cache):
+        seen.append(start)
+        return levels(["2019-01-01", "2020-01-01"], [100, 115])
+
+    monkeypatch.setitem(FETCH, "fred", fred)
+    assert list(cache.sync(asset).prices) == [100, 115]
+    assert seen == [None]
+
+
+def test_cli_import_uses_local_storage(tmp_path):
+    runner = CliRunner()
+    path = tmp_path / "input.csv"
+    path.write_text("date,price\n2000-01-01,20\n2000-02-01,25\n")
+    cache = tmp_path / "cache"
+    result = runner.invoke(app, ["import", "gold", str(path), "--data-dir", str(cache)])
+    assert result.exit_code == 0, result.output
+    result = runner.invoke(app, ["catalog", "--data-dir", str(cache)])
+    assert result.exit_code == 0
+    assert "2000-01-31 to 2000-02-29" in result.output
+    assert str(path) not in result.output
+
+
+def test_import_requires_expected_schema():
+    asset = Asset("custom", "Custom", "USD", "daily", "price")
+    with pytest.raises(ValueError, match="Expected columns"):
+        import_history(b"when,closing\n2000-01-01,20\n", "series.csv", asset, "date", "price")

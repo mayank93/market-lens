@@ -1,0 +1,100 @@
+assets:
+  - id: nifty50
+    name: Nifty 50
+    currency: INR
+    frequency: daily
+    basis: price
+    total_return_id: nifty50_tri
+    sources: [{provider: nse, symbol: NIFTY 50, start: '1995-11-03'}, {provider: yahoo, symbol: '^NSEI'}]
+  - id: nifty50_tri
+    name: Nifty 50 TRI
+    currency: INR
+    frequency: daily
+    basis: total
+    sources: [{provider: nse, symbol: NIFTY 50, start: '1995-11-03'}]
+  - id: nasdaq_composite
+    name: Nasdaq Composite
+    currency: USD
+    frequency: daily
+    basis: price
+    sources: [{provider: fred, symbol: NASDAQCOM}, {provider: yahoo, symbol: '^IXIC'}]
+  - id: nasdaq100
+    name: Nasdaq 100
+    currency: USD
+    frequency: daily
+    basis: price
+    sources: [{provider: fred, symbol: NASDAQ100}, {provider: yahoo, symbol: '^NDX'}]
+  - id: sp500
+    name: S&P 500
+    currency: USD
+    frequency: daily
+    basis: price
+    sources: [{provider: yahoo, symbol: '^GSPC'}, {provider: fred, symbol: SP500}]
+  - id: gold
+    name: Gold
+    currency: USD
+    frequency: monthly
+    basis: price
+    sources: [{provider: world_bank, symbol: Gold}]
+  - id: silver
+    name: Silver
+    currency: USD
+    frequency: monthly
+    basis: price
+    sources: [{provider: world_bank, symbol: Silver}]
+  - id: crude_oil
+    name: Crude oil (average)
+    currency: USD
+    frequency: monthly
+    basis: price
+    sources: [{provider: world_bank, symbol: 'Crude oil, average'}]
+  - id: sensex
+    name: Sensex
+    currency: INR
+    frequency: daily
+    basis: price
+    sources: [{provider: yahoo, symbol: '^BSESN'}]
+  - id: googl
+    name: Alphabet Class A
+    currency: USD
+    frequency: daily
+    basis: price
+    total_return_id: googl_adjusted
+    sources: [{provider: yahoo, symbol: GOOGL}]
+  - id: googl_adjusted
+    name: Alphabet Class A (adjusted)
+    currency: USD
+    frequency: daily
+    basis: adjusted
+    sources: [{provider: yahoo, symbol: GOOGL}]
+  - id: reliance
+    name: Reliance Industries
+    currency: INR
+    frequency: daily
+    basis: price
+    total_return_id: reliance_adjusted
+    sources: [{provider: yahoo, symbol: RELIANCE.NS}]
+  - id: reliance_adjusted
+    name: Reliance Industries (adjusted)
+    currency: INR
+    frequency: daily
+    basis: adjusted
+    sources: [{provider: yahoo, symbol: RELIANCE.NS}]
+  - id: usdinr
+    name: INR per USD
+    currency: INR
+    frequency: daily
+    basis: fx
+    sources: [{provider: fred, symbol: DEXINUS}, {provider: yahoo, symbol: 'INR=X'}]
+  - id: cpi_inr
+    name: India CPI (OECD)
+    currency: INR
+    frequency: monthly
+    basis: cpi
+    sources: [{provider: fred, symbol: INDCPIALLMINMEI}]
+  - id: cpi_usd
+    name: US CPI
+    currency: USD
+    frequency: monthly
+    basis: cpi
+    sources: [{provider: fred, symbol: CPIAUCNS}]

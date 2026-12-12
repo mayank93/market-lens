@@ -1,0 +1,182 @@
+import json
+import re
+from datetime import date, timedelta
+from io import BytesIO, StringIO
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit
+
+import numpy as np
+import pandas as pd
+import requests
+
+from .registry import Asset, Source
+
+NIFTY_ORIGIN = "https://www.niftyindices.com"
+NIFTY_REPORT = f"{NIFTY_ORIGIN}/reports/historical-data"
+BANK_REPORT = "https://www.worldbank.org/en/research/commodity-markets"
+BANK_WORKBOOK = re.compile(r'href=["\']([^"\']*CMO-Historical-Data-Monthly\.xlsx)["\']', re.I)
+MISSING = {"", ".", "..", "...", "…", "na", "n/a", "nan", "null", "—", "-"}
+
+
+def normalize(dates, values, frequency: str, *, date_format: str | None = None) -> pd.Series:
+    dates = pd.Series(dates).reset_index(drop=True)
+    values = pd.Series(values).reset_index(drop=True)
+    if len(dates) != len(values):
+        raise ValueError("Date and price columns have different lengths")
+    text = values.astype("string").str.strip()
+    missing = text.isna() | text.str.lower().isin(MISSING)
+    levels = pd.to_numeric(text[~missing].str.replace(",", "", regex=False), errors="raise")
+    original_dates = dates[~missing].map(
+        lambda value: value.strip() if isinstance(value, str) else value
+    )
+    index = pd.DatetimeIndex(pd.to_datetime(original_dates, format=date_format, errors="raise"))
+    index = index.tz_localize(None).normalize()
+    if frequency == "monthly":
+        index = index.to_period("M").to_timestamp(how="end").normalize()
+    clean = pd.Series(levels.to_numpy(dtype=float), index=index, name="price").sort_index()
+    if clean.empty or index.hasnans or not np.isfinite(clean).all() or clean.le(0).any():
+        raise ValueError("Expected dated, finite, positive observations")
+    if not clean.index.is_unique:
+        count_per_date = clean.groupby(level=0).nunique()
+        if count_per_date.gt(1).any():
+            raise ValueError("Conflicting observations for the same date")
+        clean = clean[~clean.index.duplicated()]
+    clean.index.name = "date"
+    return clean
+
+
+def location(source: Source) -> str:
+    if source.provider == "fred":
+        return f"https://fred.stlouisfed.org/series/{source.symbol}"
+    if source.provider == "yahoo":
+        return "https://finance.yahoo.com/"
+    if source.provider == "nse":
+        return NIFTY_REPORT
+    return BANK_REPORT
+
+
+def _fred(source: Source, asset: Asset, start: date | None, _cache: Path) -> pd.Series:
+    params = {"id": source.symbol}
+    if start:
+        params["cosd"] = start.isoformat()
+    response = requests.get(
+        "https://fred.stlouisfed.org/graph/fredgraph.csv", params=params, timeout=35
+    )
+    response.raise_for_status()
+    table = pd.read_csv(StringIO(response.text))
+    dates = table.get("observation_date", table.get("DATE"))
+    if dates is None or source.symbol not in table:
+        raise ValueError("Unexpected FRED CSV columns")
+    if start and table[source.symbol].astype("string").str.strip().str.lower().isin(MISSING).all():
+        return pd.Series(dtype=float, name="price")
+    return normalize(dates, table[source.symbol], asset.frequency)
+
+
+def _yahoo(source: Source, asset: Asset, start: date | None, cache: Path) -> pd.Series:
+    import yfinance as yf
+
+    yf.set_tz_cache_location(str(cache / "yahoo"))
+    options = {"start": start.isoformat()} if start else {"period": "max"}
+    ticker = yf.Ticker(source.symbol)
+    table = ticker.history(
+        auto_adjust=False, actions=False, timeout=25, raise_errors=True, **options
+    )
+    price_column = "Adj Close" if asset.basis in {"adjusted", "total"} else "Close"
+    return normalize(table.index, table[price_column], asset.frequency)
+
+
+def _world_bank(source: Source, asset: Asset, _start: date | None, _cache: Path) -> pd.Series:
+    page = requests.get(BANK_REPORT, timeout=25)
+    page.raise_for_status()
+    match = BANK_WORKBOOK.search(page.text)
+    if not match:
+        raise ValueError("Monthly workbook link missing on the World Bank page")
+    url = urljoin(BANK_REPORT, match[1])
+    if urlsplit(url).hostname != "thedocs.worldbank.org":
+        raise ValueError("Unexpected World Bank workbook host")
+    response = requests.get(url, timeout=45)
+    response.raise_for_status()
+    return parse_world_bank(response.content, source.symbol, asset.frequency)
+
+
+def parse_world_bank(content: bytes, symbol: str, frequency: str = "monthly") -> pd.Series:
+    table = pd.read_excel(BytesIO(content), sheet_name="Monthly Prices", header=None)
+    header_rows = table.eq(symbol).any(axis=1)
+    if not header_rows.any():
+        raise ValueError(f"Missing commodity column {symbol}")
+    header = int(header_rows[header_rows].index[0])
+    col = table.columns[table.loc[header].eq(symbol)][0]
+    rows = table.iloc[header + 1 :]
+    matches = rows.iloc[:, 0].astype("string").str.fullmatch(r"\d{4}M\d{2}", na=False)
+    dates = rows.loc[matches].iloc[:, 0]
+    return normalize(dates, rows.loc[matches, col], frequency, date_format="%YM%m")
+
+
+def _nse(source: Source, asset: Asset, start: date | None, _cache: Path) -> pd.Series:
+    endpoint = (
+        "getTotalReturnIndexString" if asset.basis == "total" else "getHistoricaldatatabletoString"
+    )
+    today = date.today()
+    start = start or date.fromisoformat(source.start or "1995-01-01")
+    frames = []
+    with requests.Session() as session:
+        initial = session.get(NIFTY_REPORT, timeout=15)
+        initial.raise_for_status()
+        session.headers.update({"Referer": NIFTY_REPORT, "Origin": NIFTY_ORIGIN})
+        while start <= today:
+            end = min(start + timedelta(days=365 * 3), today)
+            args = {
+                "name": source.symbol,
+                "indexName": source.symbol,
+                "startDate": start.strftime("%d-%b-%Y"),
+                "endDate": end.strftime("%d-%b-%Y"),
+            }
+            response = session.post(
+                f"{NIFTY_ORIGIN}/Backpage.aspx/{endpoint}",
+                json={"cinfo": json.dumps(args)},
+                timeout=25,
+            )
+            response.raise_for_status()
+            data = response.json()["d"]
+            table = pd.DataFrame(json.loads(data) if isinstance(data, str) else data)
+            if not table.empty:
+                frames.append(table)
+            start = end + timedelta(days=1)
+    if not frames:
+        raise ValueError("NSE Indices returned no observations")
+    return parse_nse(pd.concat(frames, ignore_index=True), asset.basis, asset.frequency)
+
+
+def parse_nse(table: pd.DataFrame, basis: str, frequency: str) -> pd.Series:
+    names = {re.sub(r"[^a-z]", "", str(column).lower()): column for column in table}
+    date_columns = ("historicaldate", "datetime", "date")
+    price_columns = (
+        ("totalreturnsindex", "totalreturnindex", "trivalue", "tri")
+        if basis == "total"
+        else ("close", "closingindexvalue")
+    )
+    date_column = next((names[col] for col in date_columns if col in names), None)
+    price_column = next((names[col] for col in price_columns if col in names), None)
+    if date_column is None or price_column is None:
+        raise ValueError("Unexpected NSE Indices columns")
+    dates = pd.to_datetime(table[date_column], format="mixed", dayfirst=True)
+    return normalize(dates, table[price_column], frequency)
+
+
+def import_history(
+    content: bytes, filename: str, asset: Asset, date_column: str, price_column: str
+) -> pd.Series:
+    suffix = Path(filename).suffix.lower()
+    if suffix == ".csv":
+        table = pd.read_csv(BytesIO(content))
+    elif suffix == ".xlsx":
+        table = pd.read_excel(BytesIO(content))
+    else:
+        raise ValueError("Use a CSV or XLSX file")
+    if not {date_column, price_column}.issubset(table.columns):
+        raise ValueError(f"Expected columns {date_column!r} and {price_column!r}")
+    dates = pd.to_datetime(table[date_column], format="mixed", dayfirst=price_column != "price")
+    return normalize(dates, table[price_column], asset.frequency)
+
+
+FETCH = {"fred": _fred, "yahoo": _yahoo, "world_bank": _world_bank, "nse": _nse}
