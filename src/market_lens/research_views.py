@@ -215,3 +215,52 @@ def show_valuation(result, config):
             "Quartiles describe the matched historical sample. Repeated values can reduce the "
             "number of distinct quartiles. Uploaded values require verified historical release dates."
         )
+
+
+def show_cycles(result, config):
+    from .cycles import diagnose
+
+    st.subheader("Exploratory long-term cycles")
+    asset = st.selectbox("Cycle research asset", config.assets)
+    horizon = st.selectbox("Cycle research horizon", config.horizons)
+    threshold = st.number_input(
+        "Six-month CAGR change threshold", min_value=0.001, value=0.02, step=0.005
+    )
+    selected = result.windows[result.windows.asset.eq(asset) & result.windows.horizon.eq(horizon)]
+    if selected.empty:
+        st.info("No completed windows for this selection.")
+        return
+    monthly = selected.set_index("start").cagr.resample("ME").median()
+    try:
+        diagnostics = diagnose(monthly, threshold)
+    except ValueError as error:
+        st.info(str(error))
+        return
+    st.caption(
+        f"Monthly median rolling CAGR, {monthly.index[0].date()} to "
+        f"{monthly.index[-1].date()}, {len(monthly)} observations. Overlapping investment "
+        "windows create persistence. Spectral peaks and regimes describe this historical sample."
+    )
+    st.plotly_chart(
+        px.line(diagnostics.autocorrelation, x="lag_months", y="correlation"), width="stretch"
+    )
+    if not diagnostics.spectrum.empty:
+        st.plotly_chart(
+            px.scatter(
+                diagnostics.spectrum,
+                x="period_months",
+                y="power",
+                log_x=True,
+            ),
+            width="stretch",
+        )
+    else:
+        st.info("Constant returns have no spectral variation or defined autocorrelation.")
+    st.dataframe(diagnostics.segments, hide_index=True, width="stretch")
+    st.download_button("Cycle sample CSV", diagnostics.sample.to_csv(), "cycle-sample.csv")
+    st.download_button(
+        "Autocorrelation CSV",
+        diagnostics.autocorrelation.to_csv(index=False),
+        "autocorrelation.csv",
+    )
+    st.download_button("Spectrum CSV", diagnostics.spectrum.to_csv(index=False), "spectrum.csv")

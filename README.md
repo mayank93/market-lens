@@ -233,3 +233,9 @@ The registry includes State Bank of India (sbin, SBIN.NS), Microsoft (microsoft,
 Alphabet/Google Class A (googl, GOOGL), Apple (apple, AAPL) and Amazon (amazon, AMZN).
 Each stock has an adjusted-price companion for total-return mode. Downloads were verified
 through the CLI against Yahoo, alongside Sensex.
+
+The Cycles tab analyzes monthly median rolling CAGR with autocorrelation, a demeaned Fourier
+spectrum and six-month expansion/contraction segments. It requires consecutive monthly samples
+and reports sample coverage. Overlapping windows create persistence, so spectral peaks remain
+retrospective diagnostics. Hidden Markov models and statistical change-point models are optional
+future research extensions.

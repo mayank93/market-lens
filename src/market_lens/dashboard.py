@@ -15,6 +15,7 @@ from market_lens.providers import import_history
 from market_lens.registry import CORE, load_registry
 from market_lens.research import analyze, insights, missing_history
 from market_lens.research_views import (
+    show_cycles,
     show_portfolio,
     show_rotation,
     show_simulation,
@@ -150,10 +151,20 @@ with st.sidebar:
     simulation_tab,
     portfolio_tab,
     valuation_tab,
+    cycles_tab,
     data_tab,
     methodology_tab,
 ) = st.tabs(
-    ["Research", "Rotation", "Simulation", "Portfolio", "Valuation", "Data library", "Methodology"]
+    [
+        "Research",
+        "Rotation",
+        "Simulation",
+        "Portfolio",
+        "Valuation",
+        "Cycles",
+        "Data library",
+        "Methodology",
+    ]
 )
 with data_tab:
     st.subheader("Historical data library")
@@ -399,3 +410,10 @@ with valuation_tab:
         show_valuation(st.session_state.result, st.session_state.config)
     else:
         st.info("Run an analysis to condition completed windows on valuation observations.")
+
+
+with cycles_tab:
+    if "result" in st.session_state:
+        show_cycles(st.session_state.result, st.session_state.config)
+    else:
+        st.info("Run an analysis to explore long-term return cycles.")
