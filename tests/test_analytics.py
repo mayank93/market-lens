@@ -117,3 +117,44 @@ def test_invalid_prices_cannot_produce_returns(values):
 def test_exact_reversal_threshold_changes_regime():
     prices = pd.Series([100, 80], index=pd.date_range("2000-01-01", periods=2))
     assert regimes(prices, 0.2).iloc[-1].regime == "Bear"
+
+
+def test_monthly_averaging_uses_exactly_one_month():
+    from market_lens.analytics import average_prices
+
+    dates = pd.date_range("2000-01-31", periods=4, freq="ME")
+    prices = pd.Series([100.0, 200.0, 400.0, 800.0], index=dates)
+    averages = average_prices(prices, Averaging("1m"), "monthly")
+    assert averages.iloc[1:].tolist() == [200.0, 400.0, 800.0]
+
+
+@pytest.mark.parametrize("horizon", ["1m", "1y"])
+def test_month_end_windows_preserve_month_end_in_leap_years(horizon):
+    dates = pd.date_range("1999-01-31", "2002-12-31", freq="ME")
+    prices = pd.Series(range(100, 100 + len(dates)), index=dates, dtype=float)
+    result = rolling_returns(
+        prices,
+        horizon,
+        entry=Averaging(method="close"),
+        exit=Averaging(method="close"),
+        frequency="monthly",
+    )
+    february = result.loc[result.anchor.eq(pd.Timestamp("1999-02-28"))].iloc[0]
+    expected = pd.Timestamp("1999-03-31" if horizon == "1m" else "2000-02-29")
+    assert february.end == expected
+    assert len(result) == len(dates) - (1 if horizon == "1m" else 12)
+
+
+@pytest.mark.parametrize(
+    "prices",
+    [
+        pd.Series(["100", "110"], index=pd.date_range("2000-01-01", periods=2)),
+        pd.Series([True, True], index=pd.date_range("2000-01-01", periods=2)),
+        pd.Series([100.0, 110.0], index=pd.date_range("2000-01-01 12:00", periods=2)),
+    ],
+)
+def test_price_validation_rejects_non_numeric_or_intraday_history(prices):
+    from market_lens.analytics import check_prices
+
+    with pytest.raises(ValueError):
+        check_prices(prices)

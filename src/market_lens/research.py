@@ -90,6 +90,8 @@ def analyze(config: Analysis, registry: dict[str, Asset], cache: Cache) -> Resul
                 common_start,
                 common_end,
             )
+            if windows.empty:
+                warnings.append(f"{asset_id} · {horizon}: no completed windows match the settings.")
             windows["asset"] = asset_id
             windows["horizon"] = horizon
             frames.append(windows)
@@ -100,7 +102,29 @@ def analyze(config: Analysis, registry: dict[str, Asset], cache: Cache) -> Resul
     summaries = []
     for (asset_id, horizon), group in combined.groupby(["asset", "horizon"], sort=False):
         summaries.append({"asset": asset_id, "horizon": horizon, **statistics(group)})
-    return Result(combined, pd.DataFrame(summaries), prices, histories, warnings)
+    summary_columns = [
+        "asset",
+        "horizon",
+        "windows",
+        "mean",
+        "median",
+        "worst",
+        "best",
+        "p10",
+        "p90",
+        "positive",
+        "above_target",
+    ]
+    visible_prices = {
+        asset_id: series.loc[common_start:common_end] for asset_id, series in prices.items()
+    }
+    return Result(
+        combined,
+        pd.DataFrame(summaries, columns=summary_columns),
+        visible_prices,
+        histories,
+        warnings,
+    )
 
 
 def insights(windows: pd.DataFrame) -> list[str]:

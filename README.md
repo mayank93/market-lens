@@ -119,10 +119,13 @@ with `basis: total` or `basis: adjusted` can be referenced by `total_return_id`.
 
 CAGR uses actual elapsed days divided by 365.2425. Calendar anchors resolve backward
 with at most seven days of staleness for daily series and 35 days for monthly series.
-Monthly and yearly steps use month-end anchors. Daily and weekly steps advance calendar
+Monthly and yearly steps use month-end anchors. Month/year horizons starting at month-end
+also end at month-end, including February in leap years. Daily and weekly steps advance calendar
 days and can resolve multiple anchors to the same trading day.
 
 Averages use observations strictly after the trailing lower bound through the anchor.
+For monthly data, averaging boundaries are month-ends, so a one-month average uses one
+monthly observation. Price charts use the selected date range and common-period bounds.
 Incomplete averages and investment windows are excluded. Large observation gaps exclude
 affected windows. FX uses previous observations within seven days. Inflation adjustment
 uses revised monthly CPI as an ex-post purchasing-power measure, with coverage bounded

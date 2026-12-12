@@ -87,3 +87,24 @@ def test_no_overlapping_fx_coverage_gives_actionable_error(tmp_path):
     )
     with pytest.raises(ValueError, match="no usable FX"):
         analyze(Analysis(assets=("nasdaq100",)), catalog, cache)
+
+
+def test_price_charts_use_the_selected_comparison_range(tmp_path):
+    catalog = load_registry()
+    cache = Cache(tmp_path)
+    dates = pd.date_range("2000-01-01", "2005-12-31", freq="B")
+    cache.import_prices(catalog["nifty50"], pd.Series(range(100, 100 + len(dates)), index=dates))
+    result = analyze(
+        Analysis(
+            assets=("nifty50",),
+            horizons=("1y",),
+            start="2002-01-01",
+            end="2004-12-31",
+        ),
+        catalog,
+        cache,
+    )
+    assert not result.windows.empty
+    visible = result.prices["nifty50"]
+    assert visible.index.min() >= pd.Timestamp("2002-01-01")
+    assert visible.index.max() <= pd.Timestamp("2004-12-31")

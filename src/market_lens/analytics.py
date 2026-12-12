@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 import pandas as pd
+from pandas.api.types import is_bool_dtype, is_complex_dtype, is_numeric_dtype
 
 DURATION = re.compile(r"([1-9][0-9]*)([dwmy])")
 COLUMNS = ["anchor", "start", "end", "entry_price", "exit_price", "years", "total_return", "cagr"]
@@ -96,6 +97,10 @@ def check_prices(prices: pd.Series, *, allow_missing: bool = False):
         or not isinstance(prices.index, pd.DatetimeIndex)
         or prices.index.hasnans
         or prices.index.tz is not None
+        or not prices.index.equals(prices.index.normalize())
+        or not is_numeric_dtype(prices.dtype)
+        or is_bool_dtype(prices.dtype)
+        or is_complex_dtype(prices.dtype)
         or not prices.index.is_monotonic_increasing
         or not prices.index.is_unique
         or not np.isfinite(prices.dropna() if allow_missing else prices).all()
@@ -144,6 +149,9 @@ def average_prices(prices: pd.Series, config: Averaging, frequency: str) -> pd.S
         return prices.copy()
     duration = offset(config.period)
     starts = pd.DatetimeIndex([date - duration for date in prices.index])
+    if frequency == "monthly":
+        # Monthly observations represent whole months, including February and leap years.
+        starts = starts + pd.offsets.MonthEnd(0)
     left = prices.index.searchsorted(starts, side="right")
     right = np.arange(len(prices)) + 1
     values = prices.to_numpy()
@@ -195,8 +203,12 @@ def rolling_returns(
     bad_prefix = np.r_[0, np.cumsum(bad)]
     records = []
     number = 0
-    while anchor + duration <= last:
+    while anchor <= last:
         target = anchor + duration
+        if anchor.is_month_end and horizon[-1] in "my":
+            target += pd.offsets.MonthEnd(0)
+        if target > last:
+            break
         # Resolve each anchor backward with bounded staleness.
         a = prices.index.searchsorted(anchor, side="right") - 1
         b = prices.index.searchsorted(target, side="right") - 1
