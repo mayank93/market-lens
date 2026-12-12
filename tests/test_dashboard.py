@@ -15,7 +15,7 @@ def test_all_return_views_use_the_same_computed_data():
     windows = rolling_returns(prices, "5y")
     windows["asset"] = "example"
     windows["horizon"] = "5y"
-    for view in ["Line", "Bar", "Histogram", "Box", "Heatmap"]:
+    for view in ["Line", "Bar", "Histogram", "Box", "Violin", "Cumulative distribution", "Heatmap"]:
         assert return_chart(windows, view).data
 
 
@@ -39,6 +39,9 @@ def test_dashboard_normal_entry_and_analysis(tmp_path, monkeypatch):
         timeout=30
     )
     assert not app.exception
+    for label in ["Simulate investment", "Backtest portfolio"]:
+        next(button for button in app.button if button.label == label).click().run(timeout=30)
+        assert not app.exception
 
 
 def test_dashboard_launcher_uses_local_headless_server(monkeypatch):

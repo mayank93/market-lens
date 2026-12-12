@@ -212,7 +212,10 @@ with research_tab:
             count.metric("Completed windows", f"{len(data):,}")
             median.metric("Median CAGR across selected windows", f"{data.cagr.median():.2%}")
             positive.metric("Positive windows", f"{data.cagr.gt(0).mean():.1%}")
-            view = st.selectbox("Chart view", ["Line", "Bar", "Histogram", "Box", "Heatmap"])
+            view = st.selectbox(
+                "Chart view",
+                ["Line", "Bar", "Histogram", "Box", "Violin", "Cumulative distribution", "Heatmap"],
+            )
             chart_data = data
             if view == "Heatmap":
                 heat_asset = st.selectbox("Heatmap asset", data.asset.unique().tolist())

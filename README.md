@@ -220,3 +220,7 @@ The Valuation tab imports CSV observations with date, available_date and value c
 It matches the latest eligible release to each investment start, ignores late revisions of
 older periods when a newer period is already available, and exports matched records and
 quartile statistics. The scatter chart includes release dates and observation ages.
+
+Return charts include violin and empirical cumulative distribution views. The Rotation tab
+includes a correlation matrix, and Portfolio includes an asset-contribution waterfall.
+These views use the already computed research records.

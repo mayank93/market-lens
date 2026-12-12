@@ -3,6 +3,7 @@
 import plotly.express as px
 import streamlit as st
 
+from .charts import contribution_chart, correlation_chart
 from .comparisons import monthly_panel, rotation
 
 
@@ -28,13 +29,7 @@ def show_rotation(result, config):
         "Completed month-end observations in the selected currency. Missing prices remain gaps."
     )
     st.plotly_chart(
-        px.imshow(
-            research.correlations,
-            zmin=-1,
-            zmax=1,
-            color_continuous_scale="RdBu_r",
-            labels={"color": "Correlation"},
-        ),
+        correlation_chart(research.correlations),
         width="stretch",
     )
     st.plotly_chart(
@@ -157,6 +152,7 @@ def show_portfolio(result, config):
         )
         st.dataframe(research.values, width="stretch")
         gains = research.contributions.groupby("asset").gain.sum()
+        st.plotly_chart(contribution_chart(initial, gains), width="stretch")
         st.dataframe(pd.DataFrame({"gain_contribution": gains}), width="stretch")
         st.download_button("Portfolio values CSV", research.values.to_csv(), "portfolio-values.csv")
         st.download_button(
