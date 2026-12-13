@@ -176,6 +176,7 @@ def analyze(
 def dashboard(
     port: Annotated[int, typer.Option(min=1, max=65535)] = 8501,
     check: Annotated[bool, typer.Option(help="Check the running local server and exit.")] = False,
+    offline: Annotated[bool, typer.Option(help="Use cached and imported data only.")] = False,
     data_dir: DataDir = DEFAULT_DATA,
     registry: RegistryFile = None,
 ) -> None:
@@ -208,6 +209,8 @@ def dashboard(
         return
 
     environment = dict(os.environ, MARKET_LENS_DATA_DIR=str(data_dir.resolve()))
+    if offline:
+        environment["MARKET_LENS_OFFLINE"] = "1"
     if registry:
         environment["MARKET_LENS_REGISTRY"] = str(registry.resolve())
     raise typer.Exit(

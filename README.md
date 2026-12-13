@@ -32,6 +32,28 @@ uv run --offline --no-sync market-lens dashboard
 Use the same `--port` on both commands when choosing another port. Open the URL printed
 in the terminal.
 
+### Offline use
+
+Once the environment is installed, use the offline dashboard to analyze cached prices
+and import local CSV or XLSX files. It blocks downloads and refreshes for that session.
+
+```bash
+uv run --offline --no-sync market-lens dashboard --offline
+```
+
+| Operation | Internet use |
+| --- | --- |
+| Install or update the Python environment | Package and Python downloads unless already cached by uv |
+| Download or refresh market history | Yahoo Finance through yfinance, NSE Indices, FRED, World Bank or MoSPI, depending on the selected series |
+| Browse the dashboard, run cached analysis, import files or export results | Local Streamlit process, local Plotly assets and local files |
+| Run analysis, simulations or the MCP server from the installed CLI | Local Python process and local cache |
+| Push changes or run hosted CI | GitHub and the hosted runner's package downloads |
+
+First-time data needs a provider download or a local import. Keep the `data/` directory
+to reuse price, FX and CPI history offline. The dashboard's own provider switch is
+`--offline`, while uv's `--offline --no-sync` avoids package resolution or installation.
+
+
 ## Research features
 
 - Arbitrary calendar horizons such as 6m, 5y, 10y and 20y.

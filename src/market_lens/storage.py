@@ -44,8 +44,9 @@ class History:
 
 
 class Cache:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, offline: bool = False):
         self.root = root
+        self.offline = offline
 
     def _path(self, asset_id: str) -> Path:
         if not ASSET_ID.fullmatch(asset_id):
@@ -116,6 +117,8 @@ class Cache:
             return history
 
     def sync(self, asset: Asset, *, full: bool = False) -> History:
+        if self.offline:
+            raise ValueError("Offline mode blocks downloads. Import a local CSV or XLSX file.")
         if not asset.sources:
             raise ValueError(f"{asset.id}: import a CSV or XLSX to supply this series")
         with self._lock(asset) as lock:

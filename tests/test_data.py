@@ -358,3 +358,14 @@ def test_successful_fallback_records_attempts(tmp_path, monkeypatch):
     result = cache.sync(asset)
     assert result.source.attempts == ("fred failed (TimeoutError)", "yahoo succeeded")
     assert list(cache.read(asset).source.attempts) == list(result.source.attempts)
+
+
+def test_offline_cache_rejects_refresh_before_touching_disk(tmp_path, monkeypatch):
+    def unexpected(*args, **kwargs):
+        raise AssertionError("Provider called in offline mode")
+
+    monkeypatch.setitem(FETCH, "yahoo", unexpected)
+    path = tmp_path / "uncreated"
+    with pytest.raises(ValueError, match="Offline mode blocks downloads"):
+        Cache(path, offline=True).sync(load_registry()["sensex"], full=True)
+    assert not path.exists()

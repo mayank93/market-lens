@@ -153,3 +153,32 @@ def test_dashboard_health_check_explains_how_to_restart(monkeypatch):
     result = CliRunner().invoke(app, ["dashboard", "--check", "--port", "8600"])
     assert result.exit_code == 1
     assert "market-lens dashboard --port 8600" in result.output
+
+
+def test_offline_dashboard_uses_cached_data_and_blocks_download_controls(tmp_path, monkeypatch):
+    monkeypatch.setenv("MARKET_LENS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("MARKET_LENS_OFFLINE", "1")
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("Offline analysis must not attempt a provider download")
+
+    monkeypatch.setattr(Cache, "sync", unexpected)
+    from market_lens.registry import load_registry
+
+    cache = Cache(tmp_path)
+    asset = load_registry()["nifty50"]
+    dates = pd.date_range("2000-01-03", "2012-12-31", freq="B")
+    cache.import_prices(asset, pd.Series(100.0, index=dates))
+    app = AppTest.from_file(
+        str(Path(__file__).parents[1] / "src" / "market_lens" / "dashboard.py")
+    ).run(timeout=30)
+    next(box for box in app.multiselect if box.label == "Assets").set_value(["nifty50"])
+    next(button for button in app.button if button.label == "Run analysis").click().run(timeout=30)
+    assert not app.exception and len(app.metric) == 3
+    next(box for box in app.multiselect if box.label == "Assets").set_value(["sensex"])
+    next(button for button in app.button if button.label == "Run analysis").click().run(timeout=30)
+    assert "Missing local history" in app.warning[0].value
+    assert {button.label for button in app.button}.isdisjoint(
+        {"Download and run analysis", "Download or refresh"}
+    )
+    assert any(button.label == "Import prices" for button in app.button)

@@ -46,13 +46,16 @@ try:
 except (ValueError, OSError, TypeError) as error:
     st.error(str(error))
     st.stop()
-cache = Cache(data_dir)
+offline = os.environ.get("MARKET_LENS_OFFLINE") == "1"
+cache = Cache(data_dir, offline=offline)
 investable = [
     key for key, asset in catalog.items() if asset.basis in {"price", "total", "adjusted"}
 ]
 
 with st.sidebar:
     st.header("Analysis")
+    if offline:
+        st.caption("Offline mode uses cached and imported data.")
     selected = st.multiselect(
         "Assets",
         investable,
@@ -125,15 +128,25 @@ with st.sidebar:
         try:
             missing = missing_history(pending, catalog, cache)
             manual = [asset for asset in missing if not asset.sources]
-            if missing:
+            if missing and offline:
+                st.warning(
+                    "Missing local history for "
+                    + ", ".join(asset.name for asset in missing)
+                    + ". Import it in Data library, or restart the dashboard in online mode to download it."
+                )
+            elif missing:
                 st.info("Download history for " + ", ".join(asset.name for asset in missing) + ".")
-            if manual:
+            if manual and not offline:
                 st.warning(
                     "Import CSV history in Data library for "
                     + ", ".join(asset.name for asset in manual)
                     + "."
                 )
-            elif st.button("Download and run analysis", type="primary", width="stretch"):
+            elif (not offline or not missing) and st.button(
+                "Run cached analysis" if offline else "Download and run analysis",
+                type="primary",
+                width="stretch",
+            ):
                 for asset in missing:
                     with st.spinner(f"Downloading {asset.name}"):
                         cache.sync(asset)
@@ -169,23 +182,28 @@ with st.sidebar:
 with data_tab:
     st.subheader("Historical data library")
     st.caption("Downloads stay on this computer and support offline research.")
-    download = st.multiselect(
-        "Download assets",
-        list(catalog),
-        default=[*CORE, "usdinr"],
-        format_func=lambda key: catalog[key].name,
-    )
-    full = st.checkbox("Reconcile complete history")
-    if st.button("Download or refresh"):
-        progress = st.progress(0)
-        for i, key in enumerate(download):
-            try:
-                with st.spinner(f"Fetching {catalog[key].name}"):
-                    history = cache.sync(catalog[key], full=full)
-                st.success(f"{catalog[key].name} · {len(history.prices):,} observations")
-            except (ValueError, OSError) as error:
-                st.error(str(error))
-            progress.progress((i + 1) / len(download))
+    if offline:
+        st.info(
+            "Provider downloads are disabled. You can inspect the cache or import a local file."
+        )
+    else:
+        download = st.multiselect(
+            "Download assets",
+            list(catalog),
+            default=[*CORE, "usdinr"],
+            format_func=lambda key: catalog[key].name,
+        )
+        full = st.checkbox("Reconcile complete history")
+        if st.button("Download or refresh"):
+            progress = st.progress(0)
+            for i, key in enumerate(download):
+                try:
+                    with st.spinner(f"Fetching {catalog[key].name}"):
+                        history = cache.sync(catalog[key], full=full)
+                    st.success(f"{catalog[key].name} · {len(history.prices):,} observations")
+                except (ValueError, OSError) as error:
+                    st.error(str(error))
+                progress.progress((i + 1) / len(download))
     rows = []
     for asset in catalog.values():
         try:
