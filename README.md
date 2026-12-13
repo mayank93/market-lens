@@ -19,6 +19,19 @@ Open http://127.0.0.1:8501. The initial sync downloads Nifty 50, Nasdaq Composit
 Nasdaq 100, S&P 500, gold and USD/INR. Download CPI from the Data library for inflation
 adjustment. Downloads are cached under `data/`. Research works offline after download.
 
+Streamlit runs on your computer. The browser connects to it at `127.0.0.1` and the
+terminal running the dashboard needs to stay open. A stale tab can show a connection
+warning after the dashboard process exits or the computer restarts. Check or restart it
+from the repository directory using the already installed environment.
+
+```bash
+uv run --offline --no-sync market-lens dashboard --check
+uv run --offline --no-sync market-lens dashboard
+```
+
+Use the same `--port` on both commands when choosing another port. Open the URL printed
+in the terminal.
+
 ## Research features
 
 - Arbitrary calendar horizons such as 6m, 5y, 10y and 20y.

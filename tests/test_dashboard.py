@@ -56,6 +56,8 @@ def test_dashboard_launcher_uses_local_headless_server(monkeypatch):
     assert "--server.headless=true" in commands[0]
     assert "--server.address=127.0.0.1" in commands[0]
     assert "--server.port=8600" in commands[0]
+    assert "--browser.serverAddress=127.0.0.1" in commands[0]
+    assert "--browser.serverPort=8600" in commands[0]
 
 
 def test_failed_analysis_clears_previous_results(tmp_path, monkeypatch):
@@ -133,3 +135,21 @@ def test_requested_stocks_have_price_and_adjusted_entries():
         assert catalog[key].sources[0].symbol == symbol
         assert catalog[catalog[key].total_return_id].basis == "adjusted"
     assert "Google" in catalog["googl"].name
+
+
+def test_dashboard_health_check_explains_how_to_restart(monkeypatch):
+    from http.client import HTTPConnection
+
+    from typer.testing import CliRunner
+
+    from market_lens.cli import app
+
+    def unreachable(connection, method, path):
+        assert (connection.host, connection.port) == ("127.0.0.1", 8600)
+        assert (method, path) == ("GET", "/_stcore/health")
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(HTTPConnection, "request", unreachable)
+    result = CliRunner().invoke(app, ["dashboard", "--check", "--port", "8600"])
+    assert result.exit_code == 1
+    assert "market-lens dashboard --port 8600" in result.output

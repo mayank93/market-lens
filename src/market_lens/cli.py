@@ -174,7 +174,8 @@ def analyze(
 
 @app.command()
 def dashboard(
-    port: int = 8501,
+    port: Annotated[int, typer.Option(min=1, max=65535)] = 8501,
+    check: Annotated[bool, typer.Option(help="Check the running local server and exit.")] = False,
     data_dir: DataDir = DEFAULT_DATA,
     registry: RegistryFile = None,
 ) -> None:
@@ -182,7 +183,29 @@ def dashboard(
     import os
     import subprocess
     import sys
+    from http.client import HTTPConnection, HTTPException
     from importlib.resources import files
+
+    host = "127.0.0.1"
+    url = f"http://{host}:{port}"
+    if check:
+        connection = HTTPConnection(host, port, timeout=3)
+        try:
+            connection.request("GET", "/_stcore/health")
+            response = connection.getresponse()
+            if response.status != 200 or response.read(3) != b"ok":
+                fail(
+                    f"No healthy dashboard at {url}. Check the server terminal or try another port."
+                )
+        except (OSError, HTTPException):
+            fail(
+                f"The local dashboard is unreachable at {url}. "
+                f"Start it with market-lens dashboard --port {port} and keep that process running."
+            )
+        finally:
+            connection.close()
+        typer.echo(f"Dashboard is healthy at {url}.")
+        return
 
     environment = dict(os.environ, MARKET_LENS_DATA_DIR=str(data_dir.resolve()))
     if registry:
@@ -195,7 +218,10 @@ def dashboard(
                 "streamlit",
                 "run",
                 str(files("market_lens").joinpath("dashboard.py")),
-                "--server.address=127.0.0.1",
+                f"--server.address={host}",
+                f"--browser.serverAddress={host}",
+                f"--browser.serverPort={port}",
+                "--client.showErrorLinks=false",
                 "--server.headless=true",
                 f"--server.port={port}",
                 "--browser.gatherUsageStats=false",
