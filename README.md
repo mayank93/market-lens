@@ -148,9 +148,10 @@ Tests cover provider parsing, validation, atomic cache behavior, failed refresh 
 provider changes, calendar CAGR, averaging, missing data, FX, inflation, common-date comparison,
 drawdowns, settings round trips, chart views and a Streamlit analysis through the normal UI.
 
-A GitHub Actions template is in `docs/github-actions.yml`. GitHub rejected publishing it
-under `.github/workflows/` because the connected OAuth token lacks workflow scope.
-Move it to that directory with an appropriately authorized GitHub login to enable hosted checks.
+The [GitHub Actions workflow](.github/workflows/checks.yml) runs on pushes and pull requests.
+It installs locked dependencies and checks lint, formatting and tests on Python 3.11 and 3.12.
+It also supports manual runs from the repository Actions tab. The workflow has read-only
+repository permissions and uses pinned action revisions.
 
 ## Security
 
@@ -161,7 +162,7 @@ the GitHub noreply email address.
 
 ## Roadmap
 
-See [PLAN.md](PLAN.md) and [ARCHITECTURE.md](ARCHITECTURE.md). The tracked issues record implemented milestones and remaining permission-dependent CI work.
+See [PLAN.md](PLAN.md) and [ARCHITECTURE.md](ARCHITECTURE.md). The tracked issues record implemented milestones, including hosted CI checks.
 Advanced statistical cycle models remain optional research extensions.
 
 Refreshes preserve existing date coverage, including during full reconciliation. Routine sync

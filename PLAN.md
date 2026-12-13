@@ -24,8 +24,8 @@ FX and CPI dependencies. The README records the verified coverage and source acc
 Subsequent milestones implemented current official India CPI downloads, provider diagnostics,
 rotation, cash-flow simulation, monthly portfolios, point-in-time valuation conditioning,
 additional distribution charts, exploratory cycle diagnostics and a read-only MCP server.
-Hosted CI still requires workflow-authorized GitHub authentication. Statistical change-point
-models and Hidden Markov Models remain optional research extensions.
+Hosted CI checks both supported Python versions on pushes and pull requests. Statistical
+change-point models and Hidden Markov Models remain optional research extensions.
 
 ## Tracked roadmap
 
@@ -45,5 +45,5 @@ models and Hidden Markov Models remain optional research extensions.
 
 Issues #1 through #9 and the requested one-click downloads in #11 have implementations,
 regression tests and individual commits. The Deploy control was removed in a separate commit.
-Issue #10 depends on granting the GitHub CLI workflow permission before hosted checks can
-be published. Local tests continue before each milestone push.
+Issue #10 tracks the hosted checks in .github/workflows/checks.yml. The existing SSH
+authentication publishes workflow updates. Local tests continue before each milestone push.
