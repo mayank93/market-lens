@@ -39,11 +39,8 @@ change-point models and Hidden Markov Models remain optional research extensions
 - [#8 Add exploratory long-term cycle diagnostics](https://github.com/mayank93/market-lens/issues/8)
 - [#9 Expose cached Market Lens research through a read-only MCP server](https://github.com/mayank93/market-lens/issues/9)
 - [#10 Enable hosted GitHub Actions checks with workflow-authorized authentication](https://github.com/mayank93/market-lens/issues/10)
-
-
-## Issue queue status
-
-Issues #1 through #9 and the requested one-click downloads in #11 have implementations,
-regression tests and individual commits. The Deploy control was removed in a separate commit.
-Issue #10 tracks the hosted checks in .github/workflows/checks.yml. The existing SSH
-authentication publishes workflow updates. Local tests continue before each milestone push.
+- [#11 Download missing analysis history in one click and add requested stocks](https://github.com/mayank93/market-lens/issues/11)
+- [#12 Improve local dashboard startup and connection diagnostics](https://github.com/mayank93/market-lens/issues/12)
+- [#13 Add cache-only dashboard mode and document network dependencies](https://github.com/mayank93/market-lens/issues/13)
+- [#14 Export an interactive research report that opens offline](https://github.com/mayank93/market-lens/issues/14)
+- [#15 Resolve pandas timedelta warnings on Python 3.12](https://github.com/mayank93/market-lens/issues/15)

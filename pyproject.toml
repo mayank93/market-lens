@@ -6,7 +6,8 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "duckdb>=1.2,<2",
-    "numpy>=1.26,<3",
+    # pandas 2.x uses deprecated generic timedelta units with NumPy 2.5.
+    "numpy>=1.26,<2.5",
     "mcp>=2,<3",
     "openpyxl>=3.1,<4",
     "pandas>=2.2,<3",
