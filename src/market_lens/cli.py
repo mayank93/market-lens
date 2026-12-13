@@ -129,6 +129,9 @@ def analyze(
     common_period: bool = True,
     config: Annotated[Path | None, typer.Option(exists=True)] = None,
     output: Path = Path("exports"),
+    html: Annotated[
+        bool, typer.Option(help="Also export a standalone interactive report.")
+    ] = False,
     data_dir: DataDir = DEFAULT_DATA,
     registry: RegistryFile = None,
 ) -> None:
@@ -166,6 +169,10 @@ def analyze(
                 {key: asdict(value.source) for key, value in result.histories.items()}, indent=2
             )
         )
+        if html:
+            from .report import render_report
+
+            (output / "report.html").write_text(render_report(result, settings), encoding="utf-8")
     except (ValueError, TypeError, OSError, yaml.YAMLError) as error:
         fail(str(error))
     typer.echo(result.summaries.to_string(index=False))

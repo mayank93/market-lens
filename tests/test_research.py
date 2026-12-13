@@ -158,3 +158,49 @@ def test_missing_history_includes_selected_assets_and_reference_dependencies(tmp
         Analysis(assets=("sbin", "apple"), total_return=True), catalog, Cache(tmp_path)
     )
     assert {asset.id for asset in adjusted} == {"sbin_adjusted", "apple_adjusted", "usdinr"}
+
+
+def test_cli_creates_self_contained_report_from_cache(tmp_path, monkeypatch):
+    from html.parser import HTMLParser
+
+    from typer.testing import CliRunner
+
+    from market_lens.cli import app
+
+    class EmbeddedScripts(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag == "script":
+                assert "src" not in dict(attrs)
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("The report must use cached data")
+
+    monkeypatch.setattr(Cache, "sync", unexpected)
+    dates = pd.date_range("2000-01-03", "2012-12-31", freq="B")
+    data_dir = tmp_path / "data"
+    Cache(data_dir).import_prices(
+        load_registry()["nifty50"], pd.Series(range(100, 100 + len(dates)), index=dates)
+    )
+    output = tmp_path / "export"
+    result = CliRunner().invoke(
+        app,
+        [
+            "analyze",
+            "--assets",
+            "nifty50",
+            "--windows",
+            "5y",
+            "--data-dir",
+            str(data_dir),
+            "--output",
+            str(output),
+            "--html",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    html = (output / "report.html").read_text()
+    assert "Plotly.newPlot(" in html
+    assert "default-src 'none'" in html
+    assert "Historical statistics" in html
+    assert "nifty50" in html
+    EmbeddedScripts().feed(html)

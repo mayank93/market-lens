@@ -87,6 +87,16 @@ include the investment windows, statistics, analysis settings and provider metad
 Retain the input cache with these exports to reproduce a historical data snapshot after
 provider revisions.
 
+Add `--html` to create an interactive report from cached data.
+
+```bash
+uv run --offline --no-sync market-lens analyze --html
+```
+
+Open `exports/report.html` directly from disk. It includes rolling-return charts,
+statistics and data coverage. The report embeds Plotly and can be viewed with the dashboard
+stopped. To change the analysis settings, run the command again.
+
 ## Data sources and observed coverage
 
 The following downloads were verified on December 12, 2026. Actual availability is displayed
